@@ -164,10 +164,15 @@
     }
   }
 
-  // 直接読めないサイトは mokori01 の /api/probe に「かわりに確認」してもらう
+  // 別ドメインのサイトはブラウザから直に読むとCORSで弾かれる（コンソールにエラーが残る）ため、
+  // 同じドメイン以外は最初から mokori01 の /api/probe に「かわりに確認」してもらう。
   async function probeSmart(url, opts = {}) {
-    const direct = await probe(url, { ...opts, mode: "cors" });
-    if (direct.status !== 0) return { ...direct, via: "direct" };
+    try {
+      if (new URL(url).origin === location.origin) {
+        const r = await probe(url, opts);
+        return { ...r, via: "direct" };
+      }
+    } catch (_) {}
     try {
       const q = encodeURIComponent(url);
       const via = await probe(B.mokori + "/api/probe?url=" + q, { json: true, timeout: 25000 });
