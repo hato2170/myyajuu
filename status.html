@@ -139,7 +139,7 @@
     mokori: "https://mokori01.onrender.com"
   };
 
-  const state = { running: false, services: {}, health: null, config: null, checkedAt: null };
+  const state = { running: false, services: {}, health: null, config: null, adminNotice: null, checkedAt: null };
 
   async function probe(url, opts = {}) {
     const t0 = performance.now();
@@ -376,6 +376,18 @@
     const card = document.getElementById("noticeCard");
     const body = document.getElementById("noticeBody");
     const cfg = state.config;
+    // もこり本体のお知らせが無いときは、mokori-admin の緊急お知らせ（もこり01 /api/notice 経由）を出す
+    const adm = state.adminNotice;
+    const useAdm = !(cfg && cfg.statusActive && cfg.statusMessage) && adm && adm.active && adm.message;
+    if (useAdm) {
+      card.style.display = "block";
+      body.textContent = "📢 " + adm.message;
+      body.className = "notice" + (adm.level === "warn" ? " warn" : "");
+      body.style.background = adm.level === "down" ? "#2a1414" : "";
+      body.style.borderColor = adm.level === "down" ? "#5a2323" : "";
+      body.style.color = adm.level === "down" ? "#ffb4ab" : "";
+      return;
+    }
     if (cfg && cfg.statusActive && cfg.statusMessage) {
       card.style.display = "block";
       body.textContent = "📢 " + cfg.statusMessage;
@@ -395,17 +407,19 @@
     btn.disabled = true;
     btn.textContent = "確認中…";
 
-    const [myy, usa, fle, wk, h, c] = await Promise.all([
+    const [myy, usa, fle, wk, h, c, adm] = await Promise.all([
       probeSmart(B.myyajuu, { timeout: 15000 }),
       probeSmart(B.usa, { timeout: 15000 }),
       probeSmart(B.filterexit, { timeout: 20000 }),
       probe(B.worker + "/", { json: true, timeout: 12000 }),
       probe(B.mokori + "/api/health", { json: true, timeout: 30000 }),
-      probe(B.mokori + "/api/config", { json: true, timeout: 15000 })
+      probe(B.mokori + "/api/config", { json: true, timeout: 15000 }),
+      probe(B.mokori + "/api/notice", { json: true, timeout: 12000 })
     ]);
 
     state.health = h.body || null;
     state.config = c.body || null;
+    state.adminNotice = adm.body || null;
 
     const mk = (r, kind) => ({ ...r, lamp: lampOf(r, kind) });
     state.services = {
