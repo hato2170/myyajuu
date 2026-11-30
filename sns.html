@@ -1079,7 +1079,17 @@ button.back {
     </div>
 
     <h2>🎮 ゲームコーナー</h2>
-    <p style="color:#aaa; font-size:14px; margin-bottom:20px;">友達との対戦やソロ練習ができるゲーム広場です</p>
+    <p style="color:#aaa; font-size:14px; margin-bottom:14px;">友達との対戦やソロ練習ができるゲーム広場です</p>
+
+    <!-- 🛋 待合室（いま待っている部屋の一覧） -->
+    <div id="yyLobbyPanel" style="margin-bottom:18px; background:#0d1117; border:1px solid #30363d; border-radius:14px; padding:14px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px;">
+        <div style="font-weight:700; font-size:14px; color:#f0f6fc;">🛋 待合室（いま待っている部屋）</div>
+        <button onclick="window.refreshYyLobbyNow && window.refreshYyLobbyNow()" style="background:#21262d; border:1px solid #30363d; color:#94a3b8; padding:5px 10px; border-radius:8px; font-size:12px;">🔄 更新</button>
+      </div>
+      <div id="yyLobbyList" style="font-size:12.5px; color:#8b949e;">読み込み中…</div>
+      <div style="color:#64748b; font-size:11px; margin-top:8px; line-height:1.6;">ここに「待っている部屋」が出ます。誰もいないときは、ゲームを選んで「自由参加」で部屋を作ってね。</div>
+    </div>
 
     <div style="display:flex; flex-direction:column; gap:12px;">
       <div style="background:#161b22; border:1px solid #30363d; border-radius:12px; padding:16px; cursor:pointer;" onclick="openOthelloHub()">
@@ -10911,6 +10921,107 @@ function brawlLoop() {
   }
   if (brawlRunning2D) brawlAnimId2D = requestAnimationFrame(brawlLoop);
 }
+
+
+/* ====================================================
+   🛋 待合室（ロビー）：いま待っている部屋を一覧で見せて、ワンタップで参加
+   ・オセロ / UNO / 大富豪の公開ルーム（status=waiting）をまとめて表示
+   ・部屋が無いときは案内を出す（「待ってる人が見えない」ことで詰まるのを防ぐ）
+   ==================================================== */
+const YY_LOBBY_CAP = { othello: 2, uno: 4, daifugo: 4 };
+const YY_LOBBY_LABEL = { othello: "⚫⚪ オセロ", uno: "🎴 UNO", daifugo: "🃏 大富豪" };
+let yyLobbyTimer = null;
+
+function yyGameOf(roomId, data) {
+  if (data && data.game === "uno") return "uno";
+  if (data && data.game === "daifugo") return "daifugo";
+  if (roomId.startsWith("uno_")) return "uno";
+  if (roomId.startsWith("daifugo_")) return "daifugo";
+  return "othello";
+}
+function yyPlayerNames(roomId, data) {
+  if (data && Array.isArray(data.players) && data.players.length) {
+    return data.players.map((p) => p && (p.name || p.username || "プレイヤー"));
+  }
+  const names = [];
+  if (data && data.p1Name) names.push(data.p1Name);
+  if (data && data.p2Name) names.push(data.p2Name);
+  return names.length ? names : ["プレイヤー"];
+}
+
+window.refreshYyLobbyNow = async function () {
+  const box = document.getElementById("yyLobbyList");
+  if (!box) return;
+  try {
+    const q = query(collection(db, "sheet_sessions"), where("status", "==", "waiting"), limit(40));
+    const snap = await getDocs(q);
+    const rooms = [];
+    snap.forEach((d) => {
+      const data = d.data() || {};
+      if (data.isPublic !== true) return; // 合言葉・URL招待の部屋は出さない
+      const game = yyGameOf(d.id, data);
+      const names = yyPlayerNames(d.id, data);
+      const cap = YY_LOBBY_CAP[game] || 2;
+      if (names.length >= cap) return;
+      rooms.push({ id: d.id, game, names, cap, updatedAt: data.updatedAt || 0 });
+    });
+    rooms.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+    if (!rooms.length) {
+      box.innerHTML = '<div style="padding:6px 0;">いま待っている部屋はありません。ゲームを選んで「自由参加」で作ってみてね。</div>';
+      return;
+    }
+    box.innerHTML = "";
+    rooms.forEach((room) => {
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex; align-items:center; gap:8px; padding:9px 0; border-top:1px solid #21262d;";
+      const info = document.createElement("div");
+      info.style.cssText = "flex:1; min-width:0;";
+      info.innerHTML = '<div style="color:#f0f6fc; font-size:13px; font-weight:600;">' + escapeHTML(YY_LOBBY_LABEL[room.game] || room.game) +
+        ' <span style="color:#64748b; font-weight:400;">' + room.names.length + "/" + room.cap + "人</span></div>" +
+        '<div style="color:#8b949e; font-size:11.5px; margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + escapeHTML(room.names.join("・")) + "</div>";
+      row.appendChild(info);
+      const btn = document.createElement("button");
+      btn.textContent = "参加";
+      btn.style.cssText = "background:#16a34a; border:0; color:#fff; padding:7px 14px; border-radius:9px; font-size:12px; font-weight:700;";
+      btn.addEventListener("click", () => window.joinYyLobbyRoom(room.id, room.game));
+      row.appendChild(btn);
+      box.appendChild(row);
+    });
+  } catch (e) {
+    box.innerHTML = '<div style="padding:6px 0; color:#f87171;">一覧を取れませんでした。少し待つと自動で再試行します。</div>';
+  }
+};
+
+window.joinYyLobbyRoom = async function (roomId, game) {
+  try {
+    if (game === "uno") {
+      window.openUnoHub();
+      await enterUnoOnlineRoom(roomId);
+    } else if (game === "daifugo") {
+      window.openDaifugoHub();
+      await joinDaifugoOnlineRoom(roomId);
+    } else {
+      window.openOthelloHub();
+      await enterOthelloRoom(roomId);
+    }
+  } catch (e) {
+    if (window.showModernAlert) window.showModernAlert("参加できませんでした: " + e.message, "エラー");
+  }
+};
+
+function yyStartLobbyPolling() {
+  if (yyLobbyTimer) clearInterval(yyLobbyTimer);
+  window.refreshYyLobbyNow();
+  yyLobbyTimer = setInterval(() => {
+    if (document.visibilityState === "hidden") return;
+    const panel = document.getElementById("yyLobbyPanel");
+    if (!panel || panel.offsetParent === null) return;
+    window.refreshYyLobbyNow();
+  }, 8000);
+}
+document.addEventListener("DOMContentLoaded", yyStartLobbyPolling);
+setTimeout(yyStartLobbyPolling, 2500);
 
 </script>
 
