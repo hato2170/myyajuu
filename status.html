@@ -364,8 +364,11 @@
       title.innerHTML = '<i class="lamp-chip red"></i> 🔴 止まっているものがあります（赤 ' + red + "件）";
       detail.textContent = "赤は停止またはエラーの可能性です。下の詳細を見てください。";
     } else if (yellow > 0) {
+      const notes = list.filter((s) => s.lamp === "yellow" && s.note).map((s) => s.note);
       title.innerHTML = '<i class="lamp-chip yellow"></i> 🟡 起動待ち・混み合っています（黄 ' + yellow + "件）";
-      detail.textContent = "無料プランのスリープ復帰中か、DBが混み合っています。少し待つと戻ります。";
+      detail.textContent = notes.length
+        ? notes.join(" ")
+        : "無料プランのスリープ復帰中か、DBが混み合っています。少し待つと戻ります。";
     } else {
       title.innerHTML = '<i class="lamp-chip blue"></i> ✅ みゃーじゅうは正常に動いています';
       detail.textContent = "本体・ミラー・予備API・AI基盤・連携APIの全 " + blue + " 件が正常です。";
@@ -431,6 +434,7 @@
       if (fleHealth.firebaseConfigured === false) {
         fleSvc.lamp = "yellow";
         fleSvc.text = "DB未設定（チャット・フレンド停止中）";
+        fleSvc.note = "filterexitのFirebaseが未設定のため、チャット・フレンド・ノート共有のAPIが503で止まっています（学習ノート自体は使えます）。";
       } else if (fleSvc.status === 200) {
         fleSvc.text = "HTTP 200 / DB OK";
       }
