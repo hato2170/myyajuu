@@ -62,19 +62,14 @@ service cloud.firestore {
     }
 
     // ---------------- ゲームの部屋 ----------------
-    // 待合室・対戦の部屋。ログイン必須で、作成者は自分。
-    // （対戦相手が状態を更新する必要があるので update はログインしていれば許可）
+    // 待合室・対戦の部屋。ログイン必須。
+    // ※ルームのドキュメントには作成者フィールドが無い（players[] にUIDが入る）ので、
+    //   作成・更新はログインしていれば許可する。
     match /sheet_sessions/{roomId} {
-      allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.createdBy == me();
-      allow update: if signedIn();
-      allow delete: if signedIn() && (resource.data.createdBy == me() || isAdmin());
+      allow read, create, update, delete: if signedIn();
     }
     match /shogi_rooms/{roomId} {
-      allow read: if signedIn();
-      allow create: if signedIn();
-      allow update: if signedIn();
-      allow delete: if signedIn();
+      allow read, create, update, delete: if signedIn();
     }
 
     // それ以外は全部拒否（新しいコレクションを追加したら、ここに明示的に足す）
