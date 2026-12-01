@@ -1,0 +1,105 @@
+rules_version = '2';
+
+// ============================================================================
+// schoolsns-9d994（myyajuu / mokori 共通）Firestore セキュリティルール案
+// ----------------------------------------------------------------------------
+// ⚠ これは「案」です。適用は Firebase コンソールか `firebase deploy --only firestore:rules`
+//   で行う必要があります（このファイルを置いただけでは何も変わりません）。
+//   適用前に FIREBASE-RULES.md の手順と注意を読んでください。
+//
+// 2026-12-01 の実測では、公開APIキーだけで
+//   posts（投稿本文・画像URL）/ users（名前・自己紹介）/ messages（DM本文・送信者・受信者）
+// が未認証で読めていました。ここでは「ログイン必須」にして、その穴を閉じます。
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function me() {
+      return request.auth.uid;
+    }
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(me()))
+        && get(/databases/$(database)/documents/users/$(me())).data.role == 'admin';
+    }
+
+    // ---------------- users ----------------
+    // 読む: ログインしていればOK（プロフィール・名前・フォロー一覧を相互に見るため）
+    // 作る: 自分のドキュメントだけ。role / banned は初期値を偽装できないよう禁止
+    // 更新: 自分のはOK。ただし role / banned は管理者以外は変更不可（自分で管理者になれない）
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && uid == me()
+        && !('role' in request.resource.data)
+        && !('banned' in request.resource.data);
+      allow update: if signedIn() && (
+        (uid == me()
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'banned']))
+        || isAdmin()
+      );
+      allow delete: if isAdmin();
+    }
+
+    // ---------------- posts ----------------
+    // 読む: ログイン必須。作る/消す: 本人のみ（owner は自分のUIDでなければならない）
+    match /posts/{postId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.owner == me();
+      allow update, delete: if signedIn() && (resource.data.owner == me() || isAdmin());
+    }
+
+    // ---------------- messages（DM） ----------------
+    // 読む: ログイン必須。※下のTODO参照（当事者以外も読める状態は残る）
+    // 作る: 送信者が自分。更新/削除: 送信者のみ
+    match /messages/{messageId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.senderId == me();
+      allow update, delete: if signedIn() && resource.data.senderId == me();
+    }
+
+    // ---------------- ゲームの部屋 ----------------
+    // 待合室・対戦の部屋。ログイン必須で、作成者は自分。
+    // （対戦相手が状態を更新する必要があるので update はログインしていれば許可）
+    match /sheet_sessions/{roomId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.createdBy == me();
+      allow update: if signedIn();
+      allow delete: if signedIn() && (resource.data.createdBy == me() || isAdmin());
+    }
+    match /shogi_rooms/{roomId} {
+      allow read: if signedIn();
+      allow create: if signedIn();
+      allow update: if signedIn();
+      allow delete: if signedIn();
+    }
+
+    // それ以外は全部拒否（新しいコレクションを追加したら、ここに明示的に足す）
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
+// ============================================================================
+// 残っている課題（適用後も完全には閉じられないところ）
+// ----------------------------------------------------------------------------
+// 1) messages は「ログインしていれば誰でも読める」ままです。
+//    当事者だけに絞るには、クライアント（sns.html）のDMスレッド取得を
+//      where("conversationId","==",cid)                     ← 今の1クエリ
+//    から
+//      where("conversationId","==",cid) + where("senderId","==",uid)
+//      where("conversationId","==",cid) + where("receiverId","==",uid)
+//    の2クエリ（結果をマージ）に変える必要があります。
+//    conversationId だけのクエリは「自分が当事者である」ことをルール側で証明できないため、
+//    where(senderId/receiverId == uid) が無いと permission-denied になります。
+//    → まとめて直すなら、サーバー（mokori / filterexit）経由の既読・送信APIに寄せるのが本筋。
+// 2) 管理者判定（isAdmin）は users/{uid}.role == 'admin' を読んでいます。
+//    管理者アカウントの role を最初に1回だけコンソールで設定してください。
+// 3) 投稿845件の中に不審な外部URL（https://kaitttoooo.hospitaldelninodif.gob.mx/）を含む
+//    スパム投稿が1件ありました（2026-12-01 時点）。ルール適用後に投稿者本人以外は消せないので、
+//    管理者アカウントで削除してください。
+// ============================================================================

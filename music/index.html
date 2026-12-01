@@ -395,6 +395,15 @@
       : ["https://mokori01.onrender.com", "https://filterexit.onrender.com"];
     let API_BASE = API_BASES[0];
 
+    function esc(v) {
+      return String(v == null ? "" : v)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
     async function apiFetch(path, { timeout = 20000, ...options } = {}) {
       let lastError = null;
       for (const base of API_BASES) {
@@ -518,11 +527,13 @@
         const item = document.createElement("div");
         item.className = "track-item" + (idx === currentIndex ? " playing" : "");
         item.onclick = () => playTrack(idx);
+        const art = t.artwork || t.artworkUrl || 'https://via.placeholder.com/48';
+        const album = t.album || t.collectionName;
         item.innerHTML = `
-          <img class="track-art" src="${t.artwork || t.artworkUrl || 'https://via.placeholder.com/48'}" alt="Art" loading="lazy">
+          <img class="track-art" src="${esc(art)}" alt="Art" loading="lazy">
           <div class="track-info">
-            <div class="track-title">${t.title || t.trackName || '無題'}</div>
-            <div class="track-artist">${t.artist || t.artistName || '不明'} ${(t.album || t.collectionName) ? '· ' + (t.album || t.collectionName) : ''}</div>
+            <div class="track-title">${esc(t.title || t.trackName || '無題')}</div>
+            <div class="track-artist">${esc(t.artist || t.artistName || '不明')} ${album ? '· ' + esc(album) : ''}</div>
           </div>
           <div style="color:#a1a1a6; font-size:12px;">▶</div>
         `;

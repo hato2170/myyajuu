@@ -696,6 +696,11 @@ button.back {
       投稿
     </button>
 
+    <div style="display:flex; justify-content:space-between; align-items:center; margin:10px 0 6px;">
+      <span style="font-size:12px; color:#8b949e;">新着20件</span>
+      <button onclick="loadTimeline()" style="background:#21262d; border:1px solid #30363d; color:#94a3b8; padding:5px 10px; border-radius:8px; font-size:12px; width:auto; margin:0;">🔄 更新</button>
+    </div>
+
     <div id="posts"></div>
   </div>
 
@@ -2442,10 +2447,12 @@ async function () {
       password
     );
 
+    // ⚠ 2026-12-01: パスワードの平文保存（sessionStorage/localStorage）は廃止した。
+    //    端末を触ればパスワードが読めてしまうため。再ログインは Firebase Auth の
+    //    永続セッション（既定の browserLocalPersistence）で維持される。
     try {
-      const sess = { email: email, pass: password, time: Date.now() };
-      sessionStorage.setItem("myyajuu_auth_session", JSON.stringify(sess));
-      localStorage.setItem("myyajuu_auth_session", JSON.stringify(sess));
+      sessionStorage.removeItem("myyajuu_auth_session");
+      localStorage.removeItem("myyajuu_auth_session");
     } catch (e) {}
 
     showMessage(
@@ -2495,20 +2502,8 @@ let dmTargetUserId = null;
 let dmUnsubscribe = null;
 let dmOpenRequestVersion = 0;
 
-// プライベートブラウズ対応: セッション自動復元 (ログイン画面飛ばされ防止)
-try {
-  const savedSessStr = sessionStorage.getItem("myyajuu_auth_session") || localStorage.getItem("myyajuu_auth_session");
-  if (savedSessStr) {
-    const parsedSess = JSON.parse(savedSessStr);
-    if (parsedSess.email && parsedSess.pass) {
-      setTimeout(() => {
-        if (!auth.currentUser) {
-          signInWithEmailAndPassword(auth, parsedSess.email, parsedSess.pass).catch(() => {});
-        }
-      }, 350);
-    }
-  }
-} catch (e) {}
+// プライベートブラウズ対策の「パスワード保存→自動ログイン」は廃止した（2026-12-01）。
+// 平文パスワードを端末に残さないため。ログイン維持は Firebase Auth の永続セッションが担う。
 
 let notifUnsubReplies = null;
 let notifUnsubDMs = null;
@@ -2584,9 +2579,14 @@ onAuthStateChanged(
 
   if (requestVersion !== authStateVersion || uid !== requestUid) return;
 
+  // この1回のスナップショットを BAN・role・既読状態・プロフィールの4用途で使い回す
+  // （以前は同じ users/{uid} を4回読んでいた）
+  const myUserData = userSnap.exists() ? (userSnap.data() || {}) : null;
+  if (myUserData) profileCache[requestUid] = myUserData;
+
   if (
-    userSnap.exists() &&
-    userSnap.data().banned === true
+    myUserData &&
+    myUserData.banned === true
   ) {
 
     alert(
@@ -2599,14 +2599,13 @@ onAuthStateChanged(
 
   }
 
-  await checkAdmin(requestUid);
+  await checkAdmin(requestUid, myUserData);
   if (requestVersion !== authStateVersion || uid !== requestUid) return;
 
   // Firestoreから既読状態を復元して未読復活(0->24)を恒久解消
   try {
-    const userDocSnap = await getDoc(doc(db, "users", requestUid));
-    if (userDocSnap.exists()) {
-      const uData = userDocSnap.data();
+    if (myUserData) {
+      const uData = myUserData;
       if (uData.readNotifs) {
         const localNotifs = getReadNotifsMap();
         const mergedNotifs = { ...localNotifs, ...uData.readNotifs };
@@ -2621,13 +2620,8 @@ onAuthStateChanged(
   } catch (e) {}
   updateAllBadges();
 
-if (latestPostsSnapshot) {
-
-  await renderTimeline(
-    latestPostsSnapshot
-  );
-
-}
+// タイムラインはログイン後に1回だけ読む（常時購読は廃止）
+await loadTimeline();
 if (requestVersion !== authStateVersion || uid !== requestUid) return;
 
 const adminButton =
@@ -2655,7 +2649,7 @@ document.getElementById(
   "block";
 
 try {
-  await loadProfile(requestUid);
+  await loadProfile(requestUid, myUserData);
 } catch (error) {
   if (requestVersion !== authStateVersion || uid !== requestUid) return;
   console.error("プロフィールの読み込みに失敗しました:", error);
@@ -2724,6 +2718,14 @@ if (!joinedGame) {
 
   uid = null;
 
+  // ログアウト時はタイムラインの中身を消す（次に別の人が入っても前の投稿が見えない）
+  latestPostsSnapshot = null;
+  timelineLoadedAt = 0;
+  try {
+    const postsEl = document.getElementById("posts");
+    if (postsEl) postsEl.replaceChildren();
+  } catch (_) {}
+
   viewingProfileUserId =
     null;
 
@@ -2748,11 +2750,17 @@ if (!joinedGame) {
    自分のプロフィール読み込み
 ====================== */
 
-async function loadProfile(expectedUid = uid) {
+async function loadProfile(expectedUid = uid, prefetchedData = null) {
   if (!expectedUid || uid !== expectedUid) return;
 
   const profileRef = doc(db, "users", expectedUid);
-  const snap = await getDoc(profileRef);
+  let snap;
+  if (prefetchedData) {
+    // ログイン直後は上の getDoc の結果を使い回す（同じ文書を二度読まない）
+    snap = { exists: () => true, data: () => prefetchedData };
+  } else {
+    snap = await getDoc(profileRef);
+  }
   if (uid !== expectedUid) return;
 
   if (!snap.exists()) {
@@ -2837,21 +2845,25 @@ async function getProfile(userId) {
 
 let isAdmin = false;
 
-async function checkAdmin(expectedUid = uid) {
+async function checkAdmin(expectedUid = uid, prefetchedData = null) {
   if (!expectedUid || uid !== expectedUid) {
     isAdmin = false;
     return false;
   }
 
   try {
-    const snap = await getDoc(doc(db, "users", expectedUid));
-    if (uid !== expectedUid) return false;
-    if (!snap.exists()) {
-      isAdmin = false;
-      return false;
+    let data = prefetchedData;
+    if (!data) {
+      const snap = await getDoc(doc(db, "users", expectedUid));
+      if (uid !== expectedUid) return false;
+      if (!snap.exists()) {
+        isAdmin = false;
+        return false;
+      }
+      data = snap.data();
     }
 
-    isAdmin = snap.data().role === "admin";
+    isAdmin = data.role === "admin";
     return isAdmin;
   } catch (error) {
     console.error("管理者判定エラー:", error);
@@ -3831,7 +3843,8 @@ function startNotificationsAndDMsListener() {
   // 1. 自分宛ての返信（postsコレクションの replyToOwner == uid）
   const replyQuery = query(
     collection(db, "posts"),
-    where("replyToOwner", "==", uid)
+    where("replyToOwner", "==", uid),
+    limit(100)
   );
 
   notifUnsubReplies = onSnapshot(replyQuery, (snapshot) => {
@@ -3865,12 +3878,14 @@ function startNotificationsAndDMsListener() {
   // 2. 自分宛てのDM（messagesコレクションの receiverId == uid）
   const dmInQuery = query(
     collection(db, "messages"),
-    where("receiverId", "==", uid)
+    where("receiverId", "==", uid),
+    limit(300)
   );
   // 自分が送信したDMも（messagesコレクションの senderId == uid）で会話相手をリストアップ
   const dmOutQuery = query(
     collection(db, "messages"),
-    where("senderId", "==", uid)
+    where("senderId", "==", uid),
+    limit(300)
   );
 
   let inMessages = [];
@@ -4211,12 +4226,18 @@ window.openDMWithUser = async function (targetId) {
 
   dmUnsubscribe = onSnapshot(messagesQuery, (snapshot) => {
     if (requestVersion !== dmOpenRequestVersion || uid !== requestUid || dmTargetUserId !== targetId) return;
-    saveLastReadDMTime(targetId, Date.now());
-    updateAllBadges();
 
     const messages = snapshot.docs
       .map(docSnap => ({ id: docSnap.id, ...docSnap.data() }))
       .sort((a, b) => a.createdAt - b.createdAt);
+
+    // 既読時刻の Firestore 書き込みは「相手からの新着があるとき」だけにする
+    // （以前はスナップショットが来るたびに users/{uid} を書き換えていた）
+    const latestMsg = messages[messages.length - 1];
+    if (latestMsg && latestMsg.senderId && latestMsg.senderId !== requestUid) {
+      saveLastReadDMTime(targetId, Date.now());
+    }
+    updateAllBadges();
 
     if (!dmChat) return;
 
@@ -5425,22 +5446,40 @@ function escapeInlineJSArgument(value) {
    タイムライン
 ====================== */
 
-const q =
-  query(
-    collection(
-      db,
-      "posts"
-    ),
-    orderBy(
-      "createdAt",
-      "desc"
-    ),
-    limit(50)
-  );
-
+// ⚠ 2026-12-01: ログインしていなくてもページを開くだけ60件の投稿を購読していた。
+//    Firestore 無料枠を使い切る主因のひとつなので、購読はやめ、ログイン後に1回だけ
+//    最新20件を読む（「更新」で再読込）。未ログイン時は0件。
+const TIMELINE_LIMIT = 20;
 let latestPostsSnapshot =
   null;
 let timelineRenderVersion = 0;
+let timelineLoadedAt = 0;
+
+async function loadTimeline() {
+  const postsDiv = document.getElementById("posts");
+  if (!uid) return;
+  try {
+    const snap = await getDocs(
+      query(
+        collection(db, "posts"),
+        orderBy("createdAt", "desc"),
+        limit(TIMELINE_LIMIT)
+      )
+    );
+    if (!uid) return;
+    latestPostsSnapshot = snap;
+    timelineLoadedAt = Date.now();
+    await renderTimeline(snap);
+  } catch (error) {
+    console.error("タイムラインの読み込みに失敗しました:", error);
+    if (postsDiv && !postsDiv.querySelector("[data-post-id]")) {
+      postsDiv.textContent = error && error.code === "permission-denied"
+        ? "投稿を見る権限がありません。管理者に連絡してください。"
+        : "投稿を読み込めませんでした。通信状態を確認してください。";
+    }
+  }
+}
+window.loadTimeline = loadTimeline;
 
 
 /* ======================
@@ -5475,27 +5514,7 @@ async function renderTimeline(
 ====================== */
 
 
-onSnapshot(
-  q,
-  async (snapshot) => {
-
-    latestPostsSnapshot =
-      snapshot;
-
-    await renderTimeline(
-      snapshot
-    );
-
-  },
-  (error) => {
-
-    console.error(
-      "タイムラインエラー:",
-      error
-    );
-
-  }
-);
+// ⚠ 2026-12-01: トップレベルでの常時購読（limit 50）は廃止。loadTimeline() を参照。
   
 /* ======================
    プロフィールの投稿
@@ -5520,7 +5539,8 @@ async function loadProfilePosts(
     // A one-shot read avoids leaving an onSnapshot listener active after this view is loaded.
     const profileQuery = query(
       collection(db, "posts"),
-      where("owner", "==", userId)
+      where("owner", "==", userId),
+      limit(100)
     );
     const snapshot = await getDocs(profileQuery);
     if (!isCurrentRequest()) return;
@@ -10957,7 +10977,7 @@ window.refreshYyLobbyNow = async function () {
   const box = document.getElementById("yyLobbyList");
   if (!box) return;
   try {
-    const q = query(collection(db, "sheet_sessions"), where("status", "==", "waiting"), limit(40));
+    const q = query(collection(db, "sheet_sessions"), where("status", "==", "waiting"), limit(10));
     const snap = await getDocs(q);
     const rooms = [];
     snap.forEach((d) => {
@@ -11017,12 +11037,14 @@ window.joinYyLobbyRoom = async function (roomId, game) {
 function yyStartLobbyPolling() {
   if (yyLobbyTimer) clearInterval(yyLobbyTimer);
   window.refreshYyLobbyNow();
+  // ⚠ 2026-12-01: 8秒ごとの getDocs はFirestore無料枠を消耗しすぎるので20秒に伸ばした。
+  //    待合室バナーが見えているときだけ動く（非表示ならリクエストもしない）。
   yyLobbyTimer = setInterval(() => {
     if (document.visibilityState === "hidden") return;
     const panel = document.getElementById("yyLobbyPanel");
     if (!panel || panel.offsetParent === null) return;
     window.refreshYyLobbyNow();
-  }, 8000);
+  }, 20000);
 }
 document.addEventListener("DOMContentLoaded", yyStartLobbyPolling);
 setTimeout(yyStartLobbyPolling, 2500);

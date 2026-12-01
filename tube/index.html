@@ -406,11 +406,11 @@
     const API_CANDIDATES = ["https://mokori01.onrender.com", "https://filterexit.onrender.com"];
     let API_BASE = API_CANDIDATES[0];
 
-    async function apiFetch(path, options = {}) {
+    async function apiFetch(path, { timeout = 20000, ...options } = {}) {
       let lastError = null;
       for (const base of API_CANDIDATES) {
         try {
-          const res = await fetch(base + path, options);
+          const res = await fetch(base + path, { ...options, signal: AbortSignal.timeout(timeout) });
           API_BASE = base;
           if (res.ok || (res.status >= 400 && res.status < 500)) return res;
           lastError = new Error(`HTTP ${res.status}`);
@@ -419,6 +419,16 @@
         }
       }
       throw lastError || new Error("API unreachable");
+    }
+
+    // 外部APIの動画名・作者名には何が入っているか分からないので、HTMLに埋める前に必ず無害化する
+    function esc(v) {
+      return String(v == null ? "" : v)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
     }
     // 埋め込み系は必ず自ドメインのプロキシ経由で読む（外部ドメインを直接読ませない）
     const proxied = (u) => `${API_BASE}/api/proxy?url=${encodeURIComponent(u)}`;
@@ -664,11 +674,11 @@
         const thumb = v.thumbnail || `${API_BASE}/api/tube/thumb?v=${v.id}`;
         card.innerHTML = `
           <div class="thumb-wrap">
-            <img src="${thumb}" alt="${v.title}" loading="lazy">
+            <img src="${esc(thumb)}" alt="${esc(v.title)}" loading="lazy">
           </div>
           <div class="card-body">
-            <div class="card-title">${v.title}</div>
-            <div class="card-author">${v.author || ""}</div>
+            <div class="card-title">${esc(v.title)}</div>
+            <div class="card-author">${esc(v.author || "")}</div>
           </div>
         `;
         grid.appendChild(card);

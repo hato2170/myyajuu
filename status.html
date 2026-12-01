@@ -407,10 +407,13 @@
     btn.disabled = true;
     btn.textContent = "確認中…";
 
-    const [myy, usa, fle, wk, h, c, adm] = await Promise.all([
+    const [myy, usa, fle, fleh, wk, h, c, adm] = await Promise.all([
       probeSmart(B.myyajuu, { timeout: 15000 }),
       probeSmart(B.usa, { timeout: 15000 }),
       probeSmart(B.filterexit, { timeout: 20000 }),
+      // filterexit の /api/health は CORS 開放済み。firebaseConfigured が false なら
+      // チャット・フレンド・ノート共有のAPIが全部 503 で止まっている（見た目は動いていても）。
+      probe(B.filterexit + "/api/health", { json: true, timeout: 20000 }),
       probe(B.worker + "/", { json: true, timeout: 12000 }),
       probe(B.mokori + "/api/health", { json: true, timeout: 30000 }),
       probe(B.mokori + "/api/config", { json: true, timeout: 15000 }),
@@ -422,10 +425,20 @@
     state.adminNotice = adm.body || null;
 
     const mk = (r, kind) => ({ ...r, lamp: lampOf(r, kind) });
+    const fleSvc = mk(fle, "static");
+    const fleHealth = fleh && fleh.ok ? fleh.body : null;
+    if (fleHealth && typeof fleHealth.firebaseConfigured !== "undefined") {
+      if (fleHealth.firebaseConfigured === false) {
+        fleSvc.lamp = "yellow";
+        fleSvc.text = "DB未設定（チャット・フレンド停止中）";
+      } else if (fleSvc.status === 200) {
+        fleSvc.text = "HTTP 200 / DB OK";
+      }
+    }
     state.services = {
       myyajuu: mk(myy, "static"),
       usa: mk(usa, "static"),
-      filterexit: mk(fle, "static"),
+      filterexit: fleSvc,
       worker: mk(wk, "worker"),
       mokori: mk(h, "mokori")
     };
