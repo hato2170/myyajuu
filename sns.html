@@ -11018,7 +11018,13 @@ window.refreshYyLobbyNow = async function () {
       box.appendChild(row);
     });
   } catch (e) {
-    box.innerHTML = '<div style="padding:6px 0; color:#f87171;">一覧を取れませんでした。少し待つと自動で再試行します。</div>';
+    // permission-denied は Firestore のルールで sheet_sessions が拒否されている場合。
+    // 待っても直らないので、原因がわかる文言にする（FIREBASE-RULES.md 参照）。
+    if (e && e.code === "permission-denied") {
+      box.innerHTML = '<div style="padding:6px 0; color:#f87171;">待合室の一覧を取れません（Firestoreの権限設定で拒否されています）。管理者に連絡してください。</div>';
+    } else {
+      box.innerHTML = '<div style="padding:6px 0; color:#f87171;">一覧を取れませんでした。少し待つと自動で再試行します。</div>';
+    }
   }
 };
 
