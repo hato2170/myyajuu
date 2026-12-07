@@ -2578,6 +2578,10 @@ onAuthStateChanged(
   }
   uid = requestUid;
 
+  // 2026-12-07: ログイン/認証復元の直後に待合室をすぐ正しい状態へ更新する
+  // （ログイン前に走った問い合わせのエラー文が残るのを防ぐ）
+  if (window.refreshYyLobbyNow) window.refreshYyLobbyNow();
+
   // BAN確認
   let userSnap;
   try {
@@ -5853,6 +5857,8 @@ window.showGameCorner = function () {
   viewingProfileUserId = null;
   window.hideAllScreens();
   document.getElementById("gameCornerScreen").style.display = "block";
+  // 2026-12-07: 画面を開いた瞬間に一覧を取り直す（前回の失敗表示を持ち越さない）
+  if (window.refreshYyLobbyNow) window.refreshYyLobbyNow();
 };
 
 window.openOthelloHub = function () {
@@ -11084,6 +11090,13 @@ function yyPlayerNames(roomId, data) {
 window.refreshYyLobbyNow = async function () {
   const box = document.getElementById("yyLobbyList");
   if (!box) return;
+  // 2026-12-07: ログイン前（request.auth が null）に問い合わせると必ず permission-denied になり、
+  //   その赤いエラー文がログイン後も残って「権限設定で拒否」に見えていた。
+  //   ログイン前は問い合わせず、認証ができてから取る。
+  if (!uid) {
+    box.innerHTML = '<div style="padding:6px 0;">ログインすると待合室が表示されます。</div>';
+    return;
+  }
   try {
     const q = query(collection(db, "sheet_sessions"), where("status", "==", "waiting"), limit(10));
     const snap = await getDocs(q);
@@ -11124,7 +11137,7 @@ window.refreshYyLobbyNow = async function () {
     // permission-denied は Firestore のルールで sheet_sessions が拒否されている場合。
     // 待っても直らないので、原因がわかる文言にする（FIREBASE-RULES.md 参照）。
     if (e && e.code === "permission-denied") {
-      box.innerHTML = '<div style="padding:6px 0; color:#f87171;">待合室の一覧を取れません（Firestoreの権限設定で拒否されています）。管理者に連絡してください。</div>';
+      box.innerHTML = '<div style="padding:6px 0; color:#f0b429;">待合室の一覧を取れませんでした（アクセスが拒否されました）。🔄更新を押すか、少し待つと自動で再試行します。</div>';
     } else {
       box.innerHTML = '<div style="padding:6px 0; color:#f87171;">一覧を取れませんでした。少し待つと自動で再試行します。</div>';
     }
