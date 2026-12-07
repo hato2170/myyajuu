@@ -2,8 +2,18 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0f172a">
+  <!-- ホーム画面アプリ（PWA）設定: 見た目は変えずにアプリとして起動できるようにする -->
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="iroironote">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+  <script src="/pwa.js" defer></script>
+
   <title>天才プロキシ · 高速Webプロキシ</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -17,7 +27,7 @@
       overflow-x: hidden;
     }
     header {
-      padding: 16px 20px;
+      padding: calc(16px + env(safe-area-inset-top, 0px)) calc(20px + env(safe-area-inset-right, 0px)) 16px calc(20px + env(safe-area-inset-left, 0px));
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -243,10 +253,11 @@
 <body>
 
   <header>
-    <div class="logo">
+    <a class="logo" href="/sns.html" title="ホーム（SNS）へもどる" style="text-decoration:none; cursor:pointer;">
+      <span aria-hidden="true" style="font-size:15px; font-weight:800; color:#7c8ba1; -webkit-text-fill-color:#7c8ba1; opacity:0.8; margin-right:-4px;">‹</span>
       <span>⚡</span>
       <span>天才プロキシ</span>
-    </div>
+    </a>
     <div style="display:flex; gap:8px; align-items:center;">
       <a href="/tube/" style="color:#f8fafc; text-decoration:none; font-size:12px; font-weight:600; padding:6px 10px; background:#1e293b; border-radius:8px;">📺 若雪幸せTube</a>
       <a href="/music/" style="color:#f8fafc; text-decoration:none; font-size:12px; font-weight:600; padding:6px 10px; background:#1e293b; border-radius:8px;">🎵 ミュージック</a>
