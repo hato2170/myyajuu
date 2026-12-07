@@ -61,13 +61,16 @@
     const b = Array(9).fill(null).map(() => Array(9).fill(null));
     const back = ["L", "N", "S", "G", "K", "G", "S", "N", "L"];
     back.forEach((t, c) => { b[0][c] = { type: t, player: 2, promoted: false }; });
-    b[1][1] = { type: "B", player: 2, promoted: false };
-    b[1][7] = { type: "R", player: 2, promoted: false };
+    // 2026-12-07: 飛車と角が逆だったのを修正（後手: 8二=角 → 2二=飛 に正す）
+    //   後手から見て右が飛（b[1][7]=2二）、左が角（b[1][1]=8二）
+    b[1][1] = { type: "R", player: 2, promoted: false };
+    b[1][7] = { type: "B", player: 2, promoted: false };
     for (let c = 0; c < 9; c++) b[2][c] = { type: "P", player: 2, promoted: false };
 
     for (let c = 0; c < 9; c++) b[6][c] = { type: "P", player: 1, promoted: false };
-    b[7][1] = { type: "R", player: 1, promoted: false };
-    b[7][7] = { type: "B", player: 1, promoted: false };
+    // 2026-12-07: 飛車と角が逆だったのを修正（先手: 8八=角 b[7][1] / 2八=飛 b[7][7]）
+    b[7][1] = { type: "B", player: 1, promoted: false };
+    b[7][7] = { type: "R", player: 1, promoted: false };
     back.forEach((t, c) => { b[8][c] = { type: t, player: 1, promoted: false }; });
     return b;
   }
