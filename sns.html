@@ -701,11 +701,18 @@ button.back {
     </button>
 
     <div style="display:flex; justify-content:space-between; align-items:center; margin:10px 0 6px;">
-      <span style="font-size:12px; color:#8b949e;">新着20件</span>
+      <span id="timelineCount" style="font-size:12px; color:#8b949e;">表示中 0件</span>
       <button onclick="loadTimeline()" style="background:#21262d; border:1px solid #30363d; color:#94a3b8; padding:5px 10px; border-radius:8px; font-size:12px; width:auto; margin:0;">🔄 更新</button>
     </div>
 
     <div id="posts"></div>
+
+    <div id="timelineMore" style="display:none; margin:14px 0 4px;">
+      <button id="timelineMoreBtn" onclick="loadMoreTimeline()" style="background:#21262d; border:1px solid #30363d; color:#c9d1d9; padding:10px 14px; border-radius:10px; font-size:13px; width:100%; margin:0;">
+        📜 もっと古い投稿を見る
+      </button>
+      <p id="timelineEndText" style="display:none; text-align:center; font-size:12px; color:#8b949e; margin:10px 0 0;">最初の投稿まで表示しました（全件表示済み）</p>
+    </div>
   </div>
 
   <!-- ======================
@@ -2074,7 +2081,8 @@ import {
   query,
   where,
   orderBy,
-  limit
+  limit,
+  startAfter
 }
 from "https://www.gstatic.com/firebasejs/12.12.1/firebase-firestore.js";
 
@@ -2725,9 +2733,14 @@ if (!joinedGame) {
   // ログアウト時はタイムラインの中身を消す（次に別の人が入っても前の投稿が見えない）
   latestPostsSnapshot = null;
   timelineLoadedAt = 0;
+  timelineDocs = [];
+  timelineOldestDoc = null;
+  timelineHasMore = false;
+  timelineLoadingMore = false;
   try {
     const postsEl = document.getElementById("posts");
     if (postsEl) postsEl.replaceChildren();
+    updateTimelineMoreUI();
   } catch (_) {}
 
   viewingProfileUserId =
@@ -4856,6 +4869,9 @@ async function () {
     ).value =
       "";
 
+    // 2026-12-07: 購読をやめてから自分の投稿が一覧に反映されなかったので、投稿後に最新20件を読み直す
+    await loadTimeline();
+
 
   } catch (error) {
 
@@ -5453,11 +5469,45 @@ function escapeInlineJSArgument(value) {
 // ⚠ 2026-12-01: ログインしていなくてもページを開くだけ60件の投稿を購読していた。
 //    Firestore 無料枠を使い切る主因のひとつなので、購読はやめ、ログイン後に1回だけ
 //    最新20件を読む（「更新」で再読込）。未ログイン時は0件。
+// ⚠ 2026-12-07: 「古い投稿がどんどん消えていく」との指摘。投稿は消えていなくて、
+//    最新20件しか読んでいなかったのが原因。最初の20件は変えずに軽いまま、
+//    「📜 もっと古い投稿を見る」で startAfter のページ送りにより
+//    一番最初の投稿まで遡れるようにした（1回20件ずつ追加）。
 const TIMELINE_LIMIT = 20;
 let latestPostsSnapshot =
   null;
 let timelineRenderVersion = 0;
 let timelineLoadedAt = 0;
+let timelineDocs = [];        // 画面に出ている投稿（新しい順）
+let timelineOldestDoc = null; // ページ送りの基準（一番古い投稿のDoc）
+let timelineHasMore = false;  // まだ古い投稿が残っているか
+let timelineLoadingMore = false;
+
+function updateTimelineMoreUI() {
+  const countEl = document.getElementById("timelineCount");
+  if (countEl) {
+    countEl.textContent = timelineDocs.length
+      ? `表示中 ${timelineDocs.length}件${timelineHasMore ? "" : "（全件）"}`
+      : "投稿なし";
+  }
+  const moreBox = document.getElementById("timelineMore");
+  const moreBtn = document.getElementById("timelineMoreBtn");
+  const endText = document.getElementById("timelineEndText");
+  const hasPosts = timelineDocs.length > 0;
+  if (moreBox) moreBox.style.display = hasPosts ? "block" : "none";
+  if (moreBtn) {
+    moreBtn.style.display = timelineHasMore ? "block" : "none";
+    moreBtn.disabled = timelineLoadingMore;
+    moreBtn.style.opacity = timelineLoadingMore ? "0.6" : "1";
+    moreBtn.textContent = timelineLoadingMore
+      ? "⏳ 読み込み中..."
+      : `📜 もっと古い投稿を見る（あと${TIMELINE_LIMIT}件ずつ）`;
+  }
+  if (endText) {
+    endText.style.display = (!timelineHasMore && hasPosts) ? "block" : "none";
+  }
+}
+window.updateTimelineMoreUI = updateTimelineMoreUI;
 
 async function loadTimeline() {
   const postsDiv = document.getElementById("posts");
@@ -5473,7 +5523,15 @@ async function loadTimeline() {
     if (!uid) return;
     latestPostsSnapshot = snap;
     timelineLoadedAt = Date.now();
+    timelineDocs = snap.docs.slice();
+    timelineOldestDoc = snap.docs.length
+      ? snap.docs[snap.docs.length - 1]
+      : null;
+    timelineHasMore = snap.docs.length === TIMELINE_LIMIT;
+    timelineLoadingMore = false;
     await renderTimeline(snap);
+    if (!uid) return;
+    updateTimelineMoreUI();
   } catch (error) {
     console.error("タイムラインの読み込みに失敗しました:", error);
     if (postsDiv && !postsDiv.querySelector("[data-post-id]")) {
@@ -5484,6 +5542,52 @@ async function loadTimeline() {
   }
 }
 window.loadTimeline = loadTimeline;
+
+// 古い投稿を続きから読み込んで、一覧の下に足していく
+async function loadMoreTimeline() {
+  const postsDiv = document.getElementById("posts");
+  if (!uid || timelineLoadingMore || !timelineHasMore || !timelineOldestDoc) return;
+  timelineLoadingMore = true;
+  updateTimelineMoreUI();
+  const renderVersion = timelineRenderVersion;
+  try {
+    const snap = await getDocs(
+      query(
+        collection(db, "posts"),
+        orderBy("createdAt", "desc"),
+        startAfter(timelineOldestDoc),
+        limit(TIMELINE_LIMIT)
+      )
+    );
+    if (!uid) return;
+    // 読み込み中に「更新」で作り直されていたら、古い結果は捨てる
+    if (renderVersion !== timelineRenderVersion) return;
+    const knownIds = new Set(timelineDocs.map((d) => d.id));
+    const newDocs = snap.docs.filter((d) => !knownIds.has(d.id));
+    const htmlList = await Promise.all(
+      newDocs.map((docSnap) => createPostHTML(docSnap.data(), docSnap.id))
+    );
+    if (!uid || renderVersion !== timelineRenderVersion) return;
+    if (postsDiv && htmlList.length) {
+      postsDiv.insertAdjacentHTML("beforeend", htmlList.join(""));
+    }
+    timelineDocs = timelineDocs.concat(newDocs);
+    if (snap.docs.length) {
+      timelineOldestDoc = snap.docs[snap.docs.length - 1];
+    }
+    timelineHasMore = snap.docs.length === TIMELINE_LIMIT;
+    updateTimelineMoreUI();
+  } catch (error) {
+    console.error("古い投稿の読み込みに失敗しました:", error);
+    if (window.showModernAlert) {
+      showModernAlert("古い投稿を読み込めませんでした。通信状態を確認して、もう一度押してください。", "読み込みエラー");
+    }
+  } finally {
+    timelineLoadingMore = false;
+    updateTimelineMoreUI();
+  }
+}
+window.loadMoreTimeline = loadMoreTimeline;
 
 
 /* ======================
