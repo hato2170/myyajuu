@@ -319,8 +319,8 @@
 <body>
 
   <header>
-    <a class="logo" href="/sns.html" title="ホーム（SNS）へもどる" style="text-decoration:none; cursor:pointer; color:inherit;">
-      <span aria-hidden="true" style="font-size:15px; font-weight:800; opacity:0.55; margin-right:-4px;">‹</span>
+    <a class="logo" href="/sns.html" title="ホーム（SNS）へもどる" style="text-decoration:none; cursor:pointer; color:inherit; position:relative;">
+      <span aria-hidden="true" style="position:absolute; left:-13px; top:50%; transform:translateY(-50%); font-size:15px; font-weight:800; opacity:0.55;">‹</span>
       <div class="logo-badge">🎵</div>
       <span>ちゅこミュージック</span>
     </a>
@@ -839,7 +839,7 @@
               await audio.play();
               if (requestId === playRequestId) {
                 document.getElementById("dockPlayBtn").textContent = "⏸";
-                const srcName = data.source === "audius" ? "Audius" : (data.source === "bilibili" ? "Bilibili" : (data.source === "youtube" ? "YouTube" : "SoundCloud"));
+                const srcName = data.source === "audius" ? "Audius" : "SoundCloud";
                 document.getElementById("dockArtist").textContent = artist + " · 🎵 フル尺再生中（" + srcName + "）";
               }
             }
