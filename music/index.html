@@ -435,6 +435,8 @@
 
     let currentPlaylist = [...DEFAULT_TRACKS];
     let currentIndex = 0;
+    // いま鳴っている曲（トレンドを実データに差し替えるとき、その曲の位置を保つため）
+    let activeTrack = null;
     let playMode = "full";
     let playRequestId = 0;
     let activeSourceUrl = "";
@@ -826,6 +828,7 @@
       const requestId = ++playRequestId;
       currentIndex = idx;
       const t = currentPlaylist[idx];
+      activeTrack = t;
       const title = t.title || t.trackName || "無題";
       const artist = t.artist || t.artistName || "不明";
       const art = t.artwork || t.artworkUrl || ART_PLACEHOLDER;
@@ -1108,9 +1111,10 @@
       if (!fresh) return;
       TREND_CACHE[kind] = fresh;
       if (token !== playlistToken || currentPlaylistKind !== kind) return; // 別のタブに切り替わった
-      if (!audio.paused && !audio.ended) return;                          // もう再生を始めている
+      // 鳴っている曲があれば、差し替え後もその曲の位置を指すようにする
+      const playingIdx = activeTrack ? fresh.findIndex(x => x.title === activeTrack.title && x.artist === activeTrack.artist) : -1;
       currentPlaylist = [...fresh];
-      currentIndex = 0;
+      currentIndex = playingIdx >= 0 ? playingIdx : 0;
       renderTrackList(currentPlaylist);
     }
 
