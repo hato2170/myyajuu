@@ -12,7 +12,7 @@ const CACHE = "iroironote-" + VERSION;
 
 const PRECACHE = [
   "/sns.html",
-  "/manifest.webmanifest",
+  "/manifest.json",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/apple-touch-icon.png"
