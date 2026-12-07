@@ -700,9 +700,12 @@ button.back {
       投稿
     </button>
 
-    <div style="display:flex; justify-content:space-between; align-items:center; margin:10px 0 6px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin:10px 0 6px; gap:6px;">
       <span id="timelineCount" style="font-size:12px; color:#8b949e;">表示中 0件</span>
-      <button onclick="loadTimeline()" style="background:#21262d; border:1px solid #30363d; color:#94a3b8; padding:5px 10px; border-radius:8px; font-size:12px; width:auto; margin:0;">🔄 更新</button>
+      <span style="display:flex; align-items:center; gap:6px;">
+        <button id="timelineAutoBtn" onclick="toggleTimelineAuto()" title="15秒ごとに新着をチェックしています（押すとOFF）" style="background:#21262d; border:1px solid #30363d; color:#3fb950; padding:5px 8px; border-radius:8px; font-size:11px; width:auto; margin:0;">🟢 自動更新</button>
+        <button onclick="loadTimeline()" style="background:#21262d; border:1px solid #30363d; color:#94a3b8; padding:5px 10px; border-radius:8px; font-size:12px; width:auto; margin:0;">🔄 更新</button>
+      </span>
     </div>
 
     <div id="posts"></div>
@@ -5291,7 +5294,7 @@ async function createPostHTML(
 
   return `
 
-    <div class="post">
+    <div class="post" data-post-id="${escapeHTML(String(id || ""))}">
 
       <div
         class="postUser"
@@ -5627,6 +5630,154 @@ async function renderTimeline(
 
 
 // ⚠ 2026-12-01: トップレベルでの常時購読（limit 50）は廃止。loadTimeline() を参照。
+
+/* ======================
+   タイムライン自動更新（2026-12-07）
+====================== */
+
+// ホーム画面を開いている間だけ、15秒ごとに「今表示している一番新しい投稿より新しい投稿」だけを
+// 問い合わせる。新着0件のときの読み取りは最小（クエリ1回ぶん）で済み、
+// 古い投稿を「📜 もっと古い投稿を見る」で読み込んだ分も消さずに先頭へ足す。
+// ログアウト時・他画面・バックグラウンド（タブ非表示）のときは問い合わせしない。
+const TIMELINE_AUTO_INTERVAL_MS = 15000;
+const TIMELINE_AUTO_KEY = "myyajuu_timeline_auto";
+let timelineAutoEnabled = (function () {
+  try {
+    return localStorage.getItem(TIMELINE_AUTO_KEY) !== "off";
+  } catch (_) {
+    return true;
+  }
+})();
+let timelineAutoTimer = null;
+let timelineAutoBusy = false;
+let timelineAutoFailures = 0;
+
+function isHomeTimelineActive() {
+  if (!uid) return false;
+  if (document.visibilityState === "hidden") return false;
+  const home = document.getElementById("homeScreen");
+  if (!home) return false;
+  return home.style.display !== "none";
+}
+
+function updateTimelineAutoUI() {
+  const btn = document.getElementById("timelineAutoBtn");
+  if (!btn) return;
+  if (timelineAutoEnabled) {
+    btn.textContent = "🟢 自動更新";
+    btn.style.color = "#3fb950";
+    btn.title = "15秒ごとに新着をチェックしています（押すとOFF）";
+  } else {
+    btn.textContent = "▶ 自動更新OFF";
+    btn.style.color = "#8b949e";
+    btn.title = "新着の自動チェックは止まっています（押すとON）";
+  }
+}
+
+window.toggleTimelineAuto = function () {
+  timelineAutoEnabled = !timelineAutoEnabled;
+  timelineAutoFailures = 0;
+  try {
+    localStorage.setItem(TIMELINE_AUTO_KEY, timelineAutoEnabled ? "on" : "off");
+  } catch (_) {}
+  updateTimelineAutoUI();
+  if (timelineAutoEnabled) checkTimelineNewPosts();
+};
+
+async function checkTimelineNewPosts() {
+  if (!timelineAutoEnabled || timelineAutoBusy) return;
+  if (!isHomeTimelineActive()) return;
+  const postsDiv = document.getElementById("posts");
+  if (!postsDiv) return;
+  // 手動更新・投稿直後は読み直さない（二重読み取りを避ける）
+  if (Date.now() - timelineLoadedAt < TIMELINE_AUTO_INTERVAL_MS) return;
+
+  const topDoc = timelineDocs[0];
+  const latestTopCreatedAt =
+    topDoc && typeof topDoc.data === "function" ? topDoc.data().createdAt : null;
+
+  timelineAutoBusy = true;
+  const requestUid = uid;
+  try {
+    // 投稿がまだ0件のときは、たまにだけ全体を読み直して最初の1件を拾う
+    if (typeof latestTopCreatedAt !== "number") {
+      if (Date.now() - timelineLoadedAt > 60000) await loadTimeline();
+      return;
+    }
+
+    const snap = await getDocs(
+      query(
+        collection(db, "posts"),
+        where("createdAt", ">", latestTopCreatedAt),
+        orderBy("createdAt", "desc"),
+        limit(TIMELINE_LIMIT)
+      )
+    );
+    if (!uid || uid !== requestUid || !isHomeTimelineActive()) return;
+    const knownIds = new Set(timelineDocs.map((d) => d.id));
+    const newDocs = snap.docs.filter((d) => !knownIds.has(d.id));
+    if (!newDocs.length) {
+      timelineAutoFailures = 0;
+      return;
+    }
+    const htmlList = await Promise.all(
+      newDocs.map((docSnap) => createPostHTML(docSnap.data(), docSnap.id))
+    );
+    if (!uid || uid !== requestUid || !isHomeTimelineActive()) return;
+    // エラー文言だけが出ているときは消してから足す
+    if (!postsDiv.querySelector(".post")) postsDiv.replaceChildren();
+    postsDiv.insertAdjacentHTML("afterbegin", htmlList.join(""));
+    timelineDocs = newDocs.concat(timelineDocs);
+    updateTimelineMoreUI();
+    timelineAutoFailures = 0;
+  } catch (error) {
+    timelineAutoFailures += 1;
+    console.warn("タイムラインの自動更新に失敗しました:", error);
+    // 権限エラーなどが続くときは自動更新を止めて読み取りを無駄にしない
+    if (timelineAutoFailures >= 3) {
+      timelineAutoEnabled = false;
+      try {
+        localStorage.setItem(TIMELINE_AUTO_KEY, "off");
+      } catch (_) {}
+      const btn = document.getElementById("timelineAutoBtn");
+      if (btn) {
+        btn.textContent = "⚠ 自動更新停止";
+        btn.style.color = "#d29922";
+        btn.title = "続けて失敗したので自動更新を止めました（押すとON）";
+      }
+      console.warn("タイムラインの自動更新を止めました:", error && error.code);
+    }
+  } finally {
+    timelineAutoBusy = false;
+  }
+}
+window.checkTimelineNewPosts = checkTimelineNewPosts;
+
+function startTimelineAutoRefresh() {
+  updateTimelineAutoUI();
+  if (timelineAutoTimer) return;
+  timelineAutoTimer = setInterval(() => {
+    checkTimelineNewPosts();
+  }, TIMELINE_AUTO_INTERVAL_MS);
+  // タブに戻ってきたら次のタイマーを待たずに確認する
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") checkTimelineNewPosts();
+  });
+  // ホーム画面に戻ってきたときもすぐ確認する（showHome を包む）
+  try {
+    const baseShowHome = window.showHome;
+    if (typeof baseShowHome === "function") {
+      window.showHome = function () {
+        const result = baseShowHome.apply(this, arguments);
+        setTimeout(() => {
+          checkTimelineNewPosts();
+        }, 800);
+        return result;
+      };
+    }
+  } catch (_) {}
+}
+startTimelineAutoRefresh();
   
 /* ======================
    プロフィールの投稿
