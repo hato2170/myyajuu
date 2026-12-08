@@ -546,6 +546,12 @@ button.back {
       一度ログインすると、次からは自動でログインしたままになります。
     </p>
 
+    <p style="font-size:11.5px; color:#6e7681; line-height:1.7; margin:12px 0 0;">
+      登録すると <a href="./terms.html" target="_blank" rel="noopener" style="color:#58a6ff;">利用規約</a> と
+      <a href="./privacy.html" target="_blank" rel="noopener" style="color:#58a6ff;">プライバシーポリシー</a>
+      に同意したものとみなされます。
+    </p>
+
     <hr style="border-color:#222; margin:20px 0;">
 
     <h3>新規登録</h3>
@@ -559,7 +565,7 @@ button.back {
     <input
       id="registerPassword"
       type="password"
-      placeholder="パスワード（6文字以上）"
+      placeholder="パスワード（8文字以上）"
       autocomplete="new-password"
     >
 
@@ -615,7 +621,7 @@ button.back {
       onclick="window.location.href='./ai-test.html'"
       style="background:#6366f1; font-weight:bold; flex:1; min-width:90px;"
     >
-      ✳ AIハヤト
+      ✳ AIアシスタント
     </button>
 
     <button
@@ -658,6 +664,10 @@ button.back {
     </div>
 　　<button onclick="showGameCorner()" style="background:linear-gradient(135deg, #10b981, #059669); margin-top:5px; font-weight:bold;">
   　　🎮 ゲームコーナー
+　　</button>
+
+　　<button onclick="showSiteCorner()" style="background:linear-gradient(135deg, #0ea5e9, #6d28d9); margin-top:5px; font-weight:bold;">
+  　　🌐 サイトコーナー
 　　</button>
 
 <button
@@ -731,6 +741,14 @@ button.back {
         📜 もっと古い投稿を見る
       </button>
       <p id="timelineEndText" style="display:none; text-align:center; font-size:12px; color:#8b949e; margin:10px 0 0;">最初の投稿まで表示しました（全件表示済み）</p>
+    </div>
+
+    <div style="text-align:center; font-size:11.5px; color:#6e7681; margin:22px 0 6px; line-height:1.9;">
+      <a href="./terms.html" target="_blank" rel="noopener" style="color:#8b949e; text-decoration:underline;">利用規約</a>
+      　·　
+      <a href="./privacy.html" target="_blank" rel="noopener" style="color:#8b949e; text-decoration:underline;">プライバシーポリシー</a>
+      <br>
+      <span style="color:#4b5563;">🚩 ルールに反する投稿は「通報」、いやな相手はプロフィールから「ブロック」できます</span>
     </div>
   </div>
 
@@ -916,6 +934,23 @@ button.back {
           class="followStats"
         >
           フォロワー 0　フォロー中 0
+        </div>
+
+        <!-- 🚩 通報 / 🚫 ブロック（他の人のプロフィールを見ているときだけ表示） -->
+        <div id="profileSafetyArea" style="display:none; gap:8px; margin-top:10px;">
+          <button
+            id="profileBlockBtn"
+            onclick="toggleBlockCurrentProfile()"
+            style="flex:1; background:#21262d; border:1px solid #30363d; color:#f87171; font-weight:bold; border-radius:10px;"
+          >
+            🚫 ブロック
+          </button>
+          <button
+            onclick="reportContent('user', viewingProfileUserId, viewingProfileUserId)"
+            style="flex:1; background:#21262d; border:1px solid #30363d; color:#fbbf24; font-weight:bold; border-radius:10px;"
+          >
+            🚩 通報
+          </button>
         </div>
 
       </div>
@@ -1219,7 +1254,7 @@ button.back {
         <div style="display:flex; align-items:center; justify-content:space-between;">
           <div>
             <h3 style="margin:0 0 6px 0; color:#fa243c; font-size:18px;">🎵 ちゅこミュージック</h3>
-            <p style="margin:0; color:#cbd5e1; font-size:13px;">Apple Music風デザイン！STUTSやLEX等の人気曲BGM再生＆検索！</p>
+            <p style="margin:0; color:#cbd5e1; font-size:13px;">Apple Music風デザイン！ヒップホップ／J-POPの人気曲をBGM再生＆検索！</p>
           </div>
           <span style="font-size:20px; color:#fa243c;">▶</span>
         </div>
@@ -1254,6 +1289,122 @@ button.back {
         </div>
       </div>
 
+  </div>
+
+    <!-- ======================
+       🌐 サイトコーナー（各サイトへの入口）
+  ======================= -->
+  <div id="siteCornerScreen" style="display:none;">
+
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px;">
+      <button class="back" onclick="showHome()" style="margin:0; width:auto; padding:8px 16px;">
+        ← ホームに戻る
+      </button>
+      <button onclick="panicEscape()" style="background:#dc2626; color:#fff; width:auto; padding:8px 16px; font-weight:bold; border-radius:8px;">
+        🚨 緊急回避
+      </button>
+    </div>
+
+    <h2>🌐 サイトコーナー</h2>
+    <p style="color:#aaa; font-size:14px; margin-bottom:14px;">いろいろな入口をまとめました。開きたいサイトをタップしてください。</p>
+
+    <div style="font-weight:700; font-size:13px; color:#8b949e; margin:4px 0 8px;">🎮 いろいろ（SNS・ゲーム・動画・音楽）</div>
+    <div style="display:flex; flex-direction:column; gap:10px;">
+
+      <a href="https://usa-1192.onrender.com/" target="_blank" rel="noopener" style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:#161b22; border:1px solid #10b981; border-radius:12px; padding:14px 16px; text-decoration:none; color:#f0f6fc;">
+        <div style="min-width:0;">
+          <div style="color:#34d399; font-size:16px; font-weight:800; margin-bottom:4px;">🎮 いろいろ（本家版）</div>
+          <div style="color:#8b949e; font-size:12.5px;">SNS・ゲーム・動画・音楽の全部入り。まずはここ。</div>
+          <div style="color:#6e7681; font-size:10.5px; margin-top:4px; word-break:break-all;">usa-1192.onrender.com</div>
+        </div>
+        <span style="font-size:20px; color:#34d399;">▶</span>
+      </a>
+
+      <a href="https://myyajuu01.onrender.com/" target="_blank" rel="noopener" style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:#161b22; border:1px solid #30363d; border-radius:12px; padding:14px 16px; text-decoration:none; color:#f0f6fc;">
+        <div style="min-width:0;">
+          <div style="color:#58a6ff; font-size:16px; font-weight:800; margin-bottom:4px;">🎮 いろいろ（予備ミラー版）</div>
+          <div style="color:#8b949e; font-size:12.5px;">本家が重いとき・開かないときの予備。</div>
+          <div style="color:#6e7681; font-size:10.5px; margin-top:4px; word-break:break-all;">myyajuu01.onrender.com</div>
+        </div>
+        <span style="font-size:20px; color:#58a6ff;">▶</span>
+      </a>
+
+      <a href="https://usa-1192.firebaseapp.com/" target="_blank" rel="noopener" style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:#161b22; border:1px solid #f59e0b; border-radius:12px; padding:14px 16px; text-decoration:none; color:#f0f6fc;">
+        <div style="min-width:0;">
+          <div style="color:#fbbf24; font-size:16px; font-weight:800; margin-bottom:4px;">🔥 いろいろ（Firebase版）</div>
+          <div style="color:#8b949e; font-size:12.5px;">.com ドメイン版。学校で onrender が止まるときに。</div>
+          <div style="color:#6e7681; font-size:10.5px; margin-top:4px; word-break:break-all;">usa-1192.firebaseapp.com</div>
+        </div>
+        <span style="font-size:20px; color:#fbbf24;">▶</span>
+      </a>
+
+      <a href="https://schoolsns-9d994.firebaseapp.com/" target="_blank" rel="noopener" style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:#161b22; border:1px solid #30363d; border-radius:12px; padding:14px 16px; text-decoration:none; color:#f0f6fc;">
+        <div style="min-width:0;">
+          <div style="color:#fbbf24; font-size:16px; font-weight:800; margin-bottom:4px;">🔥 いろいろ（Firebase別URL版）</div>
+          <div style="color:#8b949e; font-size:12.5px;">Firebase版のもう1つのURL（同じ中身）。</div>
+          <div style="color:#6e7681; font-size:10.5px; margin-top:4px; word-break:break-all;">schoolsns-9d994.firebaseapp.com</div>
+        </div>
+        <span style="font-size:20px; color:#fbbf24;">▶</span>
+      </a>
+
+    </div>
+
+    <div style="font-weight:700; font-size:13px; color:#8b949e; margin:20px 0 8px;">💬 もこり（チャット）</div>
+    <div style="display:flex; flex-direction:column; gap:10px;">
+
+      <a href="https://mokori01.onrender.com/" target="_blank" rel="noopener" style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:#161b22; border:1px solid #a78bfa; border-radius:12px; padding:14px 16px; text-decoration:none; color:#f0f6fc;">
+        <div style="min-width:0;">
+          <div style="color:#c4b5fd; font-size:16px; font-weight:800; margin-bottom:4px;">💬 もこり（本家版）</div>
+          <div style="color:#8b949e; font-size:12.5px;">チャット・AI・ゲーム・音楽・動画の全部入り。</div>
+          <div style="color:#6e7681; font-size:10.5px; margin-top:4px; word-break:break-all;">mokori01.onrender.com</div>
+        </div>
+        <span style="font-size:20px; color:#c4b5fd;">▶</span>
+      </a>
+
+      <a href="https://mokori.enzonic.dev/" target="_blank" rel="noopener" style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:#161b22; border:1px solid #30363d; border-radius:12px; padding:14px 16px; text-decoration:none; color:#f0f6fc;">
+        <div style="min-width:0;">
+          <div style="color:#c4b5fd; font-size:16px; font-weight:800; margin-bottom:4px;">💬 もこり（Enzonic版・避難先）</div>
+          <div style="color:#8b949e; font-size:12.5px;">もこりが止まったときの避難先。</div>
+          <div style="color:#6e7681; font-size:10.5px; margin-top:4px; word-break:break-all;">mokori.enzonic.dev</div>
+        </div>
+        <span style="font-size:20px; color:#c4b5fd;">▶</span>
+      </a>
+
+    </div>
+
+    <div style="font-weight:700; font-size:13px; color:#8b949e; margin:20px 0 8px;">🪶 軽い版・その他</div>
+    <div style="display:flex; flex-direction:column; gap:10px;">
+
+      <a href="https://sites.google.com/view/usa-1192" target="_blank" rel="noopener" style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:#161b22; border:1px solid #38bdf8; border-radius:12px; padding:14px 16px; text-decoration:none; color:#f0f6fc;">
+        <div style="min-width:0;">
+          <div style="color:#7dd3fc; font-size:16px; font-weight:800; margin-bottom:4px;">🪶 いろいろ ライト版（入口）</div>
+          <div style="color:#8b949e; font-size:12.5px;">Googleサイト版。軽いけど機能は少なめ。</div>
+          <div style="color:#6e7681; font-size:10.5px; margin-top:4px; word-break:break-all;">sites.google.com/view/usa-1192</div>
+        </div>
+        <span style="font-size:20px; color:#7dd3fc;">▶</span>
+      </a>
+
+      <a href="https://script.google.com/macros/s/AKfycbxmE-hlXw9gUmq1gbUQMdG2MVYB_VDjy8-6XigzwWsmUPvHsAjJovAmJJZklMQe4_1QQw/exec" target="_blank" rel="noopener" style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:#161b22; border:1px solid #30363d; border-radius:12px; padding:14px 16px; text-decoration:none; color:#f0f6fc;">
+        <div style="min-width:0;">
+          <div style="color:#7dd3fc; font-size:16px; font-weight:800; margin-bottom:4px;">🪶 いろいろ ライト版（直接URL）</div>
+          <div style="color:#8b949e; font-size:12.5px;">上のライト版を直接開くURL。</div>
+          <div style="color:#6e7681; font-size:10.5px; margin-top:4px; word-break:break-all;">script.google.com/macros/s/AKfycbxm…/exec</div>
+        </div>
+        <span style="font-size:20px; color:#7dd3fc;">▶</span>
+      </a>
+
+      <a href="https://radiation-quiz.pages.dev/" target="_blank" rel="noopener" style="display:flex; align-items:center; justify-content:space-between; gap:10px; background:#161b22; border:1px solid #30363d; border-radius:12px; padding:14px 16px; text-decoration:none; color:#f0f6fc;">
+        <div style="min-width:0;">
+          <div style="color:#86efac; font-size:16px; font-weight:800; margin-bottom:4px;">🩻 放射線技師クイズ</div>
+          <div style="color:#8b949e; font-size:12.5px;">全66問のクイズとMRI/CT画像の勉強。</div>
+          <div style="color:#6e7681; font-size:10.5px; margin-top:4px; word-break:break-all;">radiation-quiz.pages.dev</div>
+        </div>
+        <span style="font-size:20px; color:#86efac;">▶</span>
+      </a>
+
+    </div>
+
+    <p style="color:#6e7681; font-size:11px; margin:18px 0 0; line-height:1.7;">※ 白い画面のまま何も出ないときは、少し待ってからもう一度開くか、上の別の版を試してみてください。</p>
   </div>
 
     <!-- ======================
@@ -2310,7 +2461,8 @@ function validId(id) {
 
 function validPassword(password) {
 
-  return password.length >= 6;
+  // 全国公開に向けて8文字以上に（短すぎるパスワードは総当たりで破られやすい）
+  return String(password || "").length >= 8;
 
 }
 
@@ -2362,7 +2514,7 @@ async function () {
   if (!validPassword(password)) {
 
     showMessage(
-      "パスワードは6文字以上にしてください"
+      "パスワードは8文字以上にしてください"
     );
 
     return;
@@ -2522,6 +2674,8 @@ async function () {
 ====================== */
 
 let uid = null;
+// 🚫 ブロックした相手（users/{uid}.blocked）。タイムライン・DM一覧から隠す。
+let blockedUsers = new Set();
 let authStateVersion = 0;
 let viewingProfileUserId = null;
 let profileViewRequestVersion = 0;
@@ -2618,6 +2772,9 @@ onAuthStateChanged(
   // （以前は同じ users/{uid} を4回読んでいた）
   const myUserData = userSnap.exists() ? (userSnap.data() || {}) : null;
   if (myUserData) profileCache[requestUid] = myUserData;
+
+  // 🚫 ブロック一覧（配列）を読み込む
+  blockedUsers = new Set(Array.isArray(myUserData && myUserData.blocked) ? myUserData.blocked : []);
 
   if (
     myUserData &&
@@ -3432,6 +3589,13 @@ async function (userId) {
     dmBtn.style.display = userId === uid ? "none" : "inline-block";
   }
 
+  // 🚩 通報 / 🚫 ブロック（自分のプロフィールでは出さない）
+  const safety = document.getElementById("profileSafetyArea");
+  if (safety) {
+    safety.style.display = userId === uid ? "none" : "flex";
+  }
+  updateBlockButtonLabel();
+
   await loadProfilePosts(
     userId,
     requestVersion
@@ -3465,6 +3629,7 @@ window.hideAllScreens = function () {
     "dmScreen",
     "adminScreen",
     "gameCornerScreen",
+    "siteCornerScreen",
     "othelloScreen",
     "snowballScreen",
     "unoScreen",
@@ -3932,7 +4097,12 @@ function startNotificationsAndDMsListener() {
   let outMessages = [];
 
   function processAllDMs() {
-    const all = [...inMessages, ...outMessages].sort((a, b) => b.createdAt - a.createdAt);
+    const all = [...inMessages, ...outMessages]
+      .filter(msg => {
+        const other = msg.senderId === uid ? msg.receiverId : msg.senderId;
+        return !blockedUsers.has(other);
+      })
+      .sort((a, b) => b.createdAt - a.createdAt);
     const lastReadMap = getLastReadDMTimes();
     const convs = {};
 
@@ -4259,17 +4429,29 @@ window.openDMWithUser = async function (targetId) {
   }
 
   const conversationId = [requestUid, targetId].sort().join("_");
-  const messagesQuery = query(
+  // 🔒 セキュリティルール（firestore.rules）は「DMは送信者か受信者だけ読める」。
+  //    conversationId だけのクエリは「自分が当事者」をルール側で証明できないため、
+  //    senderId==自分 / receiverId==自分 の2本に分けて購読し、結果をマージして表示する。
+  const querySent = query(
     collection(db, "messages"),
-    where("conversationId", "==", conversationId)
+    where("conversationId", "==", conversationId),
+    where("senderId", "==", requestUid)
+  );
+  const queryReceived = query(
+    collection(db, "messages"),
+    where("conversationId", "==", conversationId),
+    where("receiverId", "==", requestUid)
   );
 
-  dmUnsubscribe = onSnapshot(messagesQuery, (snapshot) => {
-    if (requestVersion !== dmOpenRequestVersion || uid !== requestUid || dmTargetUserId !== targetId) return;
+  let sentDocs = [];
+  let receivedDocs = [];
+  let renderedOnce = false;
 
-    const messages = snapshot.docs
-      .map(docSnap => ({ id: docSnap.id, ...docSnap.data() }))
-      .sort((a, b) => a.createdAt - b.createdAt);
+  const mergeAndRender = () => {
+    if (requestVersion !== dmOpenRequestVersion || uid !== requestUid || dmTargetUserId !== targetId) return;
+    const byId = new Map();
+    [...sentDocs, ...receivedDocs].forEach(d => { if (d && d.id) byId.set(d.id, d); });
+    const messages = Array.from(byId.values()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
 
     // 既読時刻の Firestore 書き込みは「相手からの新着があるとき」だけにする
     // （以前はスナップショットが来るたびに users/{uid} を書き換えていた）
@@ -4319,11 +4501,28 @@ window.openDMWithUser = async function (targetId) {
     }).join("");
 
     dmChat.scrollTop = dmChat.scrollHeight;
-  }, (error) => {
+  };
+
+  const onError = (error) => {
     if (requestVersion !== dmOpenRequestVersion || uid !== requestUid || dmTargetUserId !== targetId) return;
     if (dmChat) dmChat.textContent = "DMを読み込めませんでした。通信状態を確認してください。";
     console.error("DMリアルタイム受信エラー:", error);
-  });
+  };
+
+  const unsubSent = onSnapshot(querySent, (snapshot) => {
+    sentDocs = snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }));
+    if (!renderedOnce) { renderedOnce = true; mergeAndRender(); return; }
+    mergeAndRender();
+  }, onError);
+  const unsubReceived = onSnapshot(queryReceived, (snapshot) => {
+    receivedDocs = snapshot.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }));
+    mergeAndRender();
+  }, onError);
+
+  dmUnsubscribe = () => {
+    try { unsubSent(); } catch (_) {}
+    try { unsubReceived(); } catch (_) {}
+  };
 
   const msgInput = document.getElementById("dmMessage");
   if (msgInput) setTimeout(() => {
@@ -4370,6 +4569,101 @@ window.sendDM = async function () {
   }
 };
 
+/* ======================
+   🚩 通報 / 🚫 ブロック（全国公開向けの最小構成）
+====================== */
+
+// 通報の理由を選ぶ小さなパネルを出し、選んだら reports コレクションへ1件書く。
+window.reportContent = function (kind, targetId, targetOwner) {
+  if (!uid) return;
+  if (kind === "user" && targetOwner === uid) return;
+
+  const reasons = ["スパム・宣伝", "嫌がらせ・暴言", "不適切な画像・動画", "なりすまし", "その他"];
+  const overlay = document.createElement("div");
+  overlay.setAttribute("data-report-overlay", "1");
+  overlay.style.cssText =
+    "position:fixed; inset:0; background:rgba(0,0,0,0.72); z-index:9999; display:flex; align-items:center; justify-content:center; padding:18px;";
+  overlay.innerHTML = `
+    <div style="background:#161b22; border:1px solid #30363d; border-radius:14px; padding:18px; width:100%; max-width:380px; color:#f0f6fc;">
+      <div style="font-weight:800; font-size:15px; margin-bottom:4px;">🚩 通報する</div>
+      <div style="color:#8b949e; font-size:12px; margin-bottom:12px; line-height:1.6;">
+        理由を選んでください。通報したことは相手に伝わりません。
+      </div>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        ${reasons.map((r, i) => `<button data-reason="${i}" style="width:100%; margin:0; padding:10px; background:#21262d; border:1px solid #30363d; color:#f0f6fc; border-radius:10px; font-size:13px; font-weight:600;">${r}</button>`).join("")}
+      </div>
+      <button data-cancel="1" style="width:100%; margin:10px 0 0; padding:9px; background:transparent; border:0; color:#8b949e; font-size:12px;">キャンセル</button>
+    </div>
+  `;
+  const close = () => { try { overlay.remove(); } catch (_) {} };
+  overlay.addEventListener("click", async (ev) => {
+    const t = ev.target;
+    if (!(t instanceof HTMLElement)) return;
+    if (t.getAttribute("data-cancel") === "1" || t === overlay) return close();
+    const idx = t.getAttribute("data-reason");
+    if (idx === null) return;
+    close();
+    try {
+      await addDoc(collection(db, "reports"), {
+        kind: kind,
+        targetId: String(targetId || ""),
+        targetOwner: String(targetOwner || ""),
+        reporterId: uid,
+        reason: reasons[Number(idx)] || "その他",
+        status: "open",
+        createdAt: Date.now()
+      });
+      if (window.showModernAlert) showModernAlert("通報を受け付けました。運営が確認します。", "通報完了");
+      else alert("通報を受け付けました。");
+    } catch (e) {
+      console.error("通報の送信に失敗:", e);
+      if (window.showModernAlert) showModernAlert("通報を送れませんでした。通信状態を確認して、もう一度試してください。", "エラー");
+    }
+  });
+  document.body.appendChild(overlay);
+};
+
+// ブロック/解除（自分の users/{uid}.blocked に相手のUIDを足す・外す）
+window.toggleBlockCurrentProfile = async function () {
+  const target = viewingProfileUserId;
+  if (!uid || !target || target === uid) return;
+  const isBlocked = blockedUsers.has(target);
+  const doIt = async () => {
+    try {
+      if (isBlocked) {
+        await updateDoc(doc(db, "users", uid), { blocked: arrayRemove(target) });
+        blockedUsers.delete(target);
+      } else {
+        await updateDoc(doc(db, "users", uid), { blocked: arrayUnion(target) });
+        blockedUsers.add(target);
+      }
+      updateBlockButtonLabel();
+      // 表示をすぐ反映する
+      if (typeof loadTimeline === "function") loadTimeline();
+      if (window.showModernAlert) {
+        showModernAlert(isBlocked ? "ブロックを解除しました。" : "ブロックしました。この人の投稿とDMは表示されなくなります。", "ブロック");
+      }
+    } catch (e) {
+      console.error("ブロックの更新に失敗:", e);
+      if (window.showModernAlert) showModernAlert("ブロックを変更できませんでした。通信状態を確認してください。", "エラー");
+    }
+  };
+  if (window.showModernConfirm) {
+    showModernConfirm(
+      isBlocked ? "この人のブロックを解除しますか？" : "この人をブロックしますか？（投稿とDMが表示されなくなります）",
+      doIt,
+      "ブロック"
+    );
+  } else {
+    doIt();
+  }
+};
+
+function updateBlockButtonLabel() {
+  const btn = document.getElementById("profileBlockBtn");
+  if (!btn) return;
+  btn.textContent = blockedUsers.has(viewingProfileUserId) ? "🔓 ブロック解除" : "🚫 ブロック";
+}
 
 /* ======================
    デフォルトアイコン
@@ -5236,6 +5530,9 @@ async function createPostHTML(
       p.owner
     );
 
+  // 🚫 ブロックした相手の投稿はタイムラインに出さない
+  if (p.owner && p.owner !== uid && blockedUsers.has(p.owner)) return "";
+
 
   const name =
     profile?.name ||
@@ -5392,7 +5689,17 @@ async function createPostHTML(
       🗑️ 削除
     </span>
   `
-  : ""
+  : `
+    <span
+      onclick="reportContent(
+        'post',
+        ${escapeInlineJSArgument(id)},
+        ${escapeInlineJSArgument(p.owner)}
+      )"
+    >
+      🚩 通報
+    </span>
+  `
 }
       </div>
 
@@ -5415,14 +5722,14 @@ async function createPostHTML(
 
 
         <input
- 　　　　 id="replyInput-${escapeHTML(id)}"
-  　　　　class="replyInput"
-  　　　　type="text"
-  　　　　inputmode="text"
-  　　　　autocomplete="off"
- 　　　　 placeholder="返信を書く..."
- 　　　　 maxlength="500"
-　　　　>
+          id="replyInput-${escapeHTML(id)}"
+          class="replyInput"
+          type="text"
+          inputmode="text"
+          autocomplete="off"
+          placeholder="返信を書く..."
+          maxlength="500"
+        >
 
         <button
           onclick="reply(
@@ -6022,6 +6329,14 @@ window.addEventListener("keydown", function (e) {
     }
   }
 });
+
+window.showSiteCorner = function () {
+  viewingProfileUserId = null;
+  window.hideAllScreens();
+  const screen = document.getElementById("siteCornerScreen");
+  if (screen) screen.style.display = "block";
+  window.scrollTo(0, 0);
+};
 
 window.showGameCorner = function () {
   viewingProfileUserId = null;

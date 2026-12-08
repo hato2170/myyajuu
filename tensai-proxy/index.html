@@ -248,6 +248,38 @@
     }
     .panic-body h2 { font-size: 20px; margin-bottom: 12px; color: #0f172a; border-bottom: 2px solid #0284c7; padding-bottom: 6px; }
     .panic-body p { margin-bottom: 16px; color: #334155; }
+
+    /* ==== スマホ幅（iPhone 390px など）: ヘッダーとヒーローの折り返しを整える ==== */
+    .lbl-short { display: none; }
+    @media (max-width: 520px) {
+      header { padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px; gap: 8px; }
+      .logo { font-size: 15px; gap: 6px; min-width: 0; }
+      .logo > span:last-child {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      header a,
+      header button {
+        font-size: 11px !important;
+        padding: 5px 8px !important;
+        white-space: nowrap;
+      }
+      .head-links { gap: 4px !important; flex-shrink: 0; }
+      .stealth-btn { padding: 6px 9px !important; }
+      .lbl-full { display: none; }
+      .lbl-short { display: inline; }
+      .main-container { padding: 20px 12px calc(32px + env(safe-area-inset-bottom, 0px)); }
+      .hero-title { font-size: 24px; line-height: 1.35; }
+      .hero-sub { font-size: 13px; margin-bottom: 18px; }
+      .search-box { margin-bottom: 24px; }
+      .search-box input { padding: 10px 12px; font-size: 14px; min-width: 0; }
+      .search-box button { padding: 10px 14px; font-size: 13px; white-space: nowrap; }
+      .quick-tiles { grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 24px; }
+      .tile { padding: 12px 8px; }
+      .tile .name { font-size: 12px; }
+      .tile .desc { font-size: 9.5px; }
+    }
   </style>
 </head>
 <body>
@@ -258,12 +290,12 @@
       <span>⚡</span>
       <span>天才プロキシ</span>
     </a>
-    <div style="display:flex; gap:8px; align-items:center;">
-      <a href="/tube/" style="color:#f8fafc; text-decoration:none; font-size:12px; font-weight:600; padding:6px 10px; background:#1e293b; border-radius:8px;">📺 若雪幸せTube</a>
-      <a href="/music/" style="color:#f8fafc; text-decoration:none; font-size:12px; font-weight:600; padding:6px 10px; background:#1e293b; border-radius:8px;">🎵 ミュージック</a>
+    <div class="head-links" style="display:flex; gap:8px; align-items:center;">
+      <a href="/tube/" style="color:#f8fafc; text-decoration:none; font-size:12px; font-weight:600; padding:6px 10px; background:#1e293b; border-radius:8px;"><span class="lbl-full">📺 若雪幸せTube</span><span class="lbl-short">📺 Tube</span></a>
+      <a href="/music/" style="color:#f8fafc; text-decoration:none; font-size:12px; font-weight:600; padding:6px 10px; background:#1e293b; border-radius:8px;"><span class="lbl-full">🎵 ミュージック</span><span class="lbl-short">🎵 音楽</span></a>
       <button class="stealth-btn" onclick="toggleStealth()">
         <span>🚨</span>
-        <span>緊急回避</span>
+        <span class="lbl-full">緊急回避</span>
       </button>
     </div>
   </header>

@@ -53,12 +53,24 @@ service cloud.firestore {
     }
 
     // ---------------- messages（DM） ----------------
-    // 読む: ログイン必須。※下のTODO参照（当事者以外も読める状態は残る）
+    // 読む: 送信者か受信者（＝当事者）だけ。ログインしているだけの他人は読めない。
+    //   ・一覧（会話相手の洗い出し）は senderId==自分 / receiverId==自分のクエリなので通る
+    //   ・スレッドは conversationId==… に加えて senderId==自分 / receiverId==自分 の
+    //     2クエリをマージして読む（クライアント側 sns.html も対応済み）
     // 作る: 送信者が自分。更新/削除: 送信者のみ
     match /messages/{messageId} {
-      allow read: if signedIn();
+      allow read: if signedIn()
+        && (resource.data.senderId == me() || resource.data.receiverId == me());
       allow create: if signedIn() && request.resource.data.senderId == me();
       allow update, delete: if signedIn() && resource.data.senderId == me();
+    }
+
+    // ---------------- 通報（reports） ----------------
+    // 作る: ログイン中の人が自分を通報者として1件書ける。
+    // 読む・消す: 管理者だけ（通報した人の名前は他の利用者に出さない）。
+    match /reports/{reportId} {
+      allow create: if signedIn() && request.resource.data.reporterId == me();
+      allow read, update, delete: if isAdmin();
     }
 
     // ---------------- ゲームの部屋 ----------------
