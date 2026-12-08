@@ -366,7 +366,13 @@
       }
       .search-bar button .btn-label { display: none; }
       /* ⭐お気に入りタブが右端で切れて見えるため、横スクロールに余白を持たせる */
-      .playlist-tabs { overflow-x: auto; padding-right: 16px; -webkit-overflow-scrolling: touch; }
+      .playlist-tabs {
+        overflow-x: auto;
+        padding-right: 16px;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+      }
+      .playlist-tabs::-webkit-scrollbar { display: none; }
       .pl-tab-btn { padding: 7px 12px; font-size: 12px; flex: 0 0 auto; white-space: nowrap; }
       .player-dock { padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); gap: 6px; }
       .dock-content { gap: 8px; }
