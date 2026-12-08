@@ -826,7 +826,7 @@ async function sendMessage(rawText) {
         } else if (errData.error === "daily_budget_reached") {
           msg = "本日のAI無料枠上限に達しました。時間を置いてお試しください。";
         } else if (errData.error === "request_in_progress") {
-          msg = "前回の回答を処理中です。少し待ってから送信してください。";
+          msg = "前回の回答をまだ作っています。少し待って（最大2分ほど）送信してください。";
         }
       }
       throw new Error(msg);
