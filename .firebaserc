@@ -1,5 +1,6 @@
 {
   "projects": {
-    "default": "schoolsns-9d994"
+    "default": "schoolsns-9d994",
+    "usa": "usa-1192"
   }
 }
