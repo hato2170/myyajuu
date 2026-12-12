@@ -1,15 +1,19 @@
 rules_version = '2';
 
 // ============================================================================
-// schoolsns-9d994（myyajuu / mokori 共通）Firestore セキュリティルール案
+// schoolsns-9d994（myyajuu / mokori 共通）Firestore セキュリティルール
 // ----------------------------------------------------------------------------
-// ⚠ これは「案」です。適用は Firebase コンソールか `firebase deploy --only firestore:rules`
-//   で行う必要があります（このファイルを置いただけでは何も変わりません）。
-//   適用前に FIREBASE-RULES.md の手順と注意を読んでください。
-//
-// 2026-12-01 の実測では、公開APIキーだけで
-//   posts（投稿本文・画像URL）/ users（名前・自己紹介）/ messages（DM本文・送信者・受信者）
-// が未認証で読めていました。ここでは「ログイン必須」にして、その穴を閉じます。
+// 2026-12-01: 公開APIキーだけで posts / users / messages が未認証で読めていた穴を
+//             「ログイン必須」にして閉じた。
+// 2026-12-09: messages を当事者（送信者・受信者）限定にし、reports を追加。
+// 2026-12-12: ゲームの部屋（sheet_sessions / shogi_rooms）を「参加者だけが
+//             読み書きできる」ようにした。
+//   - 待機中の部屋（status == 'waiting'）は対戦相手を探すためにログインしていれば読める
+//   - 対戦中の部屋は参加者（memberUids に入っている人）だけが読める・書ける
+//   - 2人目が入る「参加」だけは、自分を memberUids に足す更新として許可する
+//     （空部屋への参加をブロックしないように）
+//   - 3人目以降が入れない上限（将棋2人・UNO/大富豪4人）もルール側で止める
+//   memberUids はクライアント（sns.html）が部屋を作る時・入る時に書く。
 // ============================================================================
 
 service cloud.firestore {
@@ -53,10 +57,7 @@ service cloud.firestore {
     }
 
     // ---------------- messages（DM） ----------------
-    // 読む: 送信者か受信者（＝当事者）だけ。ログインしているだけの他人は読めない。
-    //   ・一覧（会話相手の洗い出し）は senderId==自分 / receiverId==自分のクエリなので通る
-    //   ・スレッドは conversationId==… に加えて senderId==自分 / receiverId==自分 の
-    //     2クエリをマージして読む（クライアント側 sns.html も対応済み）
+    // 読む: 送信者か受信者（＝当事者）だけ。
     // 作る: 送信者が自分。更新/削除: 送信者のみ
     match /messages/{messageId} {
       allow read: if signedIn()
@@ -74,14 +75,52 @@ service cloud.firestore {
     }
 
     // ---------------- ゲームの部屋 ----------------
-    // 待合室・対戦の部屋。ログイン必須。
-    // ※ルームのドキュメントには作成者フィールドが無い（players[] にUIDが入る）ので、
-    //   作成・更新はログインしていれば許可する。
-    match /sheet_sessions/{roomId} {
-      allow read, create, update, delete: if signedIn();
+    // memberUids: 部屋に入っている人のUID一覧（クライアントが書く）
+    function isMember(d) {
+      return d.keys().hasAny(['memberUids']) && me() in d.memberUids;
     }
+    // 対戦中でも参加者なら読める。待機中の部屋は相手探しのためログインしていれば読める。
+    function canReadRoom(d) {
+      return signedIn() && (d.status == 'waiting' || isMember(d));
+    }
+    // 参加（2人目以降）: 待機中の部屋に「自分を memberUids へ足す」更新だけ許可
+    function canJoinRoom(d, maxMembers) {
+      return signedIn()
+        && d.status == 'waiting'
+        && !isMember(d)
+        && request.resource.data.memberUids == d.memberUids.concat([me()])
+        && request.resource.data.memberUids.size() <= maxMembers;
+    }
+    function joinTouchesOnlyAllowedFields(d) {
+      return request.resource.data.diff(d).affectedKeys()
+        .hasOnly(['memberUids', 'players', 'p2', 'p2Name', 'guestUid', 'guestName', 'status', 'updatedAt', 'hands', 'deck', 'lastAction', 'game']);
+    }
+    function createsOwnRoom() {
+      return request.resource.data.keys().hasAny(['memberUids'])
+        && request.resource.data.memberUids.size() == 1
+        && request.resource.data.memberUids[0] == me();
+    }
+
+    // オセロ・UNO・大富豪などの部屋（最大4人）
+    match /sheet_sessions/{roomId} {
+      allow read: if canReadRoom(resource.data);
+      allow create: if createsOwnRoom();
+      allow update: if signedIn() && (
+        isMember(resource.data)
+        || (canJoinRoom(resource.data, 4) && joinTouchesOnlyAllowedFields(resource.data))
+      );
+      allow delete: if isMember(resource.data);
+    }
+
+    // 将棋の部屋（2人まで。3人目はルール側でも拒否）
     match /shogi_rooms/{roomId} {
-      allow read, create, update, delete: if signedIn();
+      allow read: if canReadRoom(resource.data);
+      allow create: if createsOwnRoom();
+      allow update: if signedIn() && (
+        isMember(resource.data)
+        || (canJoinRoom(resource.data, 2) && joinTouchesOnlyAllowedFields(resource.data))
+      );
+      allow delete: if isMember(resource.data);
     }
 
     // それ以外は全部拒否（新しいコレクションを追加したら、ここに明示的に足す）
@@ -90,23 +129,3 @@ service cloud.firestore {
     }
   }
 }
-
-// ============================================================================
-// 残っている課題（適用後も完全には閉じられないところ）
-// ----------------------------------------------------------------------------
-// 1) messages は「ログインしていれば誰でも読める」ままです。
-//    当事者だけに絞るには、クライアント（sns.html）のDMスレッド取得を
-//      where("conversationId","==",cid)                     ← 今の1クエリ
-//    から
-//      where("conversationId","==",cid) + where("senderId","==",uid)
-//      where("conversationId","==",cid) + where("receiverId","==",uid)
-//    の2クエリ（結果をマージ）に変える必要があります。
-//    conversationId だけのクエリは「自分が当事者である」ことをルール側で証明できないため、
-//    where(senderId/receiverId == uid) が無いと permission-denied になります。
-//    → まとめて直すなら、サーバー（mokori / filterexit）経由の既読・送信APIに寄せるのが本筋。
-// 2) 管理者判定（isAdmin）は users/{uid}.role == 'admin' を読んでいます。
-//    管理者アカウントの role を最初に1回だけコンソールで設定してください。
-// 3) 投稿845件の中に不審な外部URL（https://kaitttoooo.hospitaldelninodif.gob.mx/）を含む
-//    スパム投稿が1件ありました（2026-12-01 時点）。ルール適用後に投稿者本人以外は消せないので、
-//    管理者アカウントで削除してください。
-// ============================================================================

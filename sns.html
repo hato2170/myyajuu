@@ -6261,6 +6261,7 @@ window.joinShogiOnlineRoom = function (roomCode) {
         hostName: myName,
         guestUid: null,
         guestName: null,
+        memberUids: [myUid],
         status: "waiting",
         turn: 1,
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
@@ -6272,14 +6273,26 @@ window.joinShogiOnlineRoom = function (roomCode) {
         myRole = 1;
         oppName = data.guestName || "対戦相手";
       } else {
+        // 2026-12-12: 2人で埋まっている部屋に3人目が「後手」として入れてしまう不具合を修正
+        if (data.guestUid && data.guestUid !== myUid) {
+          showModernAlert("この部屋は2人とも対局中です。別の合言葉で新しい部屋を作ってください。", "満員");
+          document.getElementById("shogiGameArea").style.display = "none";
+          document.getElementById("shogiLobby").style.display = "block";
+          currentShogiRoom = null;
+          return;
+        }
         myRole = 2;
         oppName = data.hostName || "対戦相手";
         if (!data.guestUid) {
           roomRef.update({
             guestUid: myUid,
             guestName: myName,
+            memberUids: Array.from(new Set([...(data.memberUids || []), data.hostUid, myUid])),
             status: "playing"
           });
+        } else if (!Array.isArray(data.memberUids) || !data.memberUids.includes(myUid)) {
+          // 旧形式の部屋（memberUids 無し）を今の形式へ移行
+          roomRef.update({ memberUids: [data.hostUid, data.guestUid].filter(Boolean) }).catch(() => {});
         }
       }
     }
@@ -6309,7 +6322,12 @@ window.joinShogiOnlineRoom = function (roomCode) {
       }
     });
   }).catch(err => {
-    showModernAlert("ルーム接続エラー: " + err.message);
+    const denied = err && (err.code === "permission-denied" || String(err.message || "").includes("permission"));
+    showModernAlert(denied
+      ? "この部屋は2人とも対局中か、参加者以外は見られません。別の合言葉で新しい部屋を作ってください。"
+      : ("ルーム接続エラー: " + (err && err.message)), denied ? "入室できません" : "エラー");
+    document.getElementById("shogiGameArea").style.display = "none";
+    document.getElementById("shogiLobby").style.display = "block";
   });
 };
 
@@ -6925,7 +6943,17 @@ async function enterOthelloRoom(roomId, isPublic = false) {
   document.getElementById("othelloRestartBtn").style.display = "none";
 
   const roomRef = doc(db, "sheet_sessions", roomId);
-  const snap = await getDoc(roomRef);
+  let snap;
+  try {
+    snap = await getDoc(roomRef);
+  } catch (e) {
+    showModernAlert("この部屋は対戦中か、参加者以外は見られません。別の合言葉でどうぞ。", "入室できません");
+    document.getElementById("othelloGameArea").style.display = "none";
+    document.getElementById("othelloLobby").style.display = "block";
+    currentOthelloMode = null;
+    currentOthelloRoomId = null;
+    return;
+  }
 
   let myName = "プレイヤー";
   if (uid && profileCache[uid] && profileCache[uid].name) {
@@ -6935,13 +6963,15 @@ async function enterOthelloRoom(roomId, isPublic = false) {
   if (!snap.exists()) {
     myOthelloRole = 1;
     const initB = createInitialOthelloBoard();
+    const myId = uid || "guest_" + Math.random().toString(36).slice(2, 6);
     await setDoc(roomRef, {
       board: JSON.stringify(initB),
       turn: 1,
-      p1: uid || "guest_" + Math.random().toString(36).slice(2, 6),
+      p1: myId,
       p1Name: myName,
       p2: null,
       p2Name: null,
+      memberUids: [myId],
       status: "waiting",
       isPublic: !!isPublic,
       updatedAt: Date.now()
@@ -6954,9 +6984,11 @@ async function enterOthelloRoom(roomId, isPublic = false) {
       myOthelloRole = 2;
     } else if (!data.p2) {
       myOthelloRole = 2;
+      const myId = uid || "guest_" + Math.random().toString(36).slice(2, 6);
       await updateDoc(roomRef, {
-        p2: uid || "guest_" + Math.random().toString(36).slice(2, 6),
+        p2: myId,
         p2Name: myName,
+        memberUids: [data.p1, myId].filter(Boolean),
         status: "playing",
         updatedAt: Date.now()
       });
@@ -8304,7 +8336,18 @@ async function enterUnoOnlineRoom(roomId, isPublic = false) {
   document.getElementById("unoRestartBtn").style.display = "none";
 
   const roomRef = doc(db, "sheet_sessions", roomId);
-  const snap = await getDoc(roomRef);
+  let snap;
+  try {
+    snap = await getDoc(roomRef);
+  } catch (e) {
+    // 2026-12-12: 対戦中の部屋は参加者だけが読める（ルール）。3人目はここで止める。
+    showModernAlert("この部屋は対戦中か、参加者以外は見られません。別の合言葉でどうぞ。", "入室できません");
+    document.getElementById("unoGameArea").style.display = "none";
+    document.getElementById("unoLobby").style.display = "block";
+    currentUnoMode = "ai";
+    currentUnoRoomId = null;
+    return;
+  }
 
   let myName = "プレイヤー";
   if (uid && profileCache[uid] && profileCache[uid].name) {
@@ -8335,6 +8378,7 @@ async function enterUnoOnlineRoom(roomId, isPublic = false) {
       hands: {
         [myUid]: myHand
       },
+      memberUids: [myUid],
       deck: deck,
       discardPile: [top],
       topCard: top,
@@ -8371,6 +8415,7 @@ async function enterUnoOnlineRoom(roomId, isPublic = false) {
         status: "playing",
         players: updatedPlayers,
         hands: updatedHands,
+        memberUids: updatedPlayers.map(p => p.uid),
         deck: deck,
         lastAction: `🎉 ${myName} さんが参加しました！ゲーム開始！`,
         updatedAt: Date.now()
@@ -9257,6 +9302,25 @@ window.openDaifugoHub = function () {
 window.leaveDaifugoGame = function () {
   if (daifugoBotTimer) clearTimeout(daifugoBotTimer);
   if (daifugoUnsubscribe) { daifugoUnsubscribe(); daifugoUnsubscribe = null; }
+  // 2026-12-12: 抜けた人が「参加者」のまま残ると、その部屋が埋まって入れなくなる。
+  if (currentDaifugoMode === "online" && daifugoCurrentRoomRef && uid) {
+    const roomRef = daifugoCurrentRoomRef;
+    const remaining = (daifugoOnlineRawPlayers || []).filter(p => p.id !== uid);
+    const hands = {};
+    (daifugoState.players || []).forEach(p => { if (p.id !== uid) hands[p.id] = p.hand; });
+    updateDoc(roomRef, {
+      players: remaining,
+      hands: hands,
+      memberUids: remaining.filter(p => p.isHuman !== false).map(p => p.id),
+      hostUid: (daifugoOnlineHostUid && daifugoOnlineHostUid !== uid) ? daifugoOnlineHostUid : (remaining[0] ? remaining[0].id : null),
+      status: remaining.length === 0 ? "waiting" : (daifugoState.status === "finished" ? "finished" : "playing"),
+      turnIndex: 0,
+      updatedAt: Date.now()
+    }).catch(() => {});
+  }
+  daifugoCurrentRoomRef = null;
+  daifugoOnlineRawPlayers = [];
+  daifugoOnlineHostUid = null;
   currentDaifugoRoomId = null;
   window.showGameCorner();
 };
@@ -9371,6 +9435,7 @@ function isDaifugoReversed() {
 }
 
 window.toggleDaifugoCardSelect = function (handIdx) {
+  if (currentDaifugoMode === "online" && !isDaifugoOnlineSeat()) return;
   if (daifugoState.turnIndex !== 0 || daifugoState.status !== "playing") return;
   const pos = daifugoState.selectedIndices.indexOf(handIdx);
   if (pos >= 0) {
@@ -9465,6 +9530,7 @@ function validateDaifugoPlay(cards, table, isRev, lockedSuit) {
 }
 
 window.onDaifugoPlayClick = function () {
+  if (currentDaifugoMode === "online" && !isDaifugoOnlineSeat()) return;
   const myPlayer = daifugoState.players[0];
   const selectedCards = daifugoState.selectedIndices.map(i => myPlayer.hand[i]);
   const res = validateDaifugoPlay(selectedCards, daifugoState.table, isDaifugoReversed(), daifugoState.lockedSuit);
@@ -9474,6 +9540,7 @@ window.onDaifugoPlayClick = function () {
 };
 
 window.onDaifugoPassClick = function () {
+  if (currentDaifugoMode === "online" && !isDaifugoOnlineSeat()) return;
   executeDaifugoPass(0);
 };
 
@@ -9545,6 +9612,13 @@ function executeDaifugoPlay(playerIdx, cards, moveInfo) {
   checkDaifugoGameFinish();
   renderDaifugoUI();
 
+  // 2026-12-12: オンライン対戦では手番の進行もルーム（Firestore）へ書き込んで
+  //   全員に共有する。CPUの手番は各端末では動かさず、担当端末（先頭の人間）が進める。
+  if (currentDaifugoMode === "online") {
+    pushDaifugoOnlineState();
+    return;
+  }
+
   if (daifugoState.status === "playing") {
     const nextP = daifugoState.players[daifugoState.turnIndex];
     if (!nextP.isHuman) {
@@ -9572,6 +9646,11 @@ function executeDaifugoPass(playerIdx) {
   }
 
   renderDaifugoUI();
+
+  if (currentDaifugoMode === "online") {
+    pushDaifugoOnlineState();
+    return;
+  }
 
   if (daifugoState.status === "playing") {
     const nextP = daifugoState.players[daifugoState.turnIndex];
@@ -9754,6 +9833,16 @@ function renderDaifugoHandUI() {
 
 window.restartDaifugoGame = function () {
   document.getElementById("daifugoRestartBtn").style.display = "none";
+  if (currentDaifugoMode === "online") {
+    // オンラインはホストが配り直す（全員の手札をルームに作り直す）
+    const isHost = !daifugoOnlineRawPlayers.length || (daifugoOnlineHostUid && daifugoOnlineHostUid === (uid || "guest"));
+    if (!isHost) {
+      showModernAlert("次の対局は部屋を作った人が始めます。少し待ってね。", "次の対局");
+      return;
+    }
+    dealDaifugoRoom(daifugoCurrentRoomRef, { players: daifugoOnlineRawPlayers, hostUid: daifugoOnlineHostUid }, false);
+    return;
+  }
   initDaifugoGame(daifugoState.players.map(p => ({
     id: p.id,
     name: p.name,
@@ -9762,8 +9851,32 @@ window.restartDaifugoGame = function () {
 };
 
 // 友達オンライン対戦 (合言葉 / URL / 自由参加)
-window.startDaifugoRandom = function () {
-  joinDaifugoOnlineRoom("public_daifugo_" + Math.floor(Math.random() * 5));
+//   2026-12-12: 以前は public_daifugo_0〜4 の使い回しだったため、途中で抜けた部屋が
+//   「対戦中」のまま残ると二度と入れなかった。空いている待機部屋を探し、無ければ新しく作る。
+window.startDaifugoRandom = async function () {
+  if (!uid) {
+    showModernAlert("ルームに参加するにはログインしてください", "未ログイン");
+    return;
+  }
+  try {
+    const q = query(collection(db, "sheet_sessions"), where("status", "==", "waiting"), limit(20));
+    const snap = await getDocs(q);
+    let target = null;
+    for (const d of snap.docs) {
+      const data = d.data();
+      const ps = Array.isArray(data.players) ? data.players : [];
+      if (data.game !== "daifugo" || data.isPublic !== true) continue;
+      if (ps.some(p => p.id === uid)) { target = d.id; break; }
+      if (ps.length < 4) { target = d.id; break; }
+    }
+    if (target) {
+      joinDaifugoOnlineRoom(target);
+    } else {
+      joinDaifugoOnlineRoom("df_" + Math.random().toString(36).slice(2, 8), true);
+    }
+  } catch (e) {
+    joinDaifugoOnlineRoom("df_" + Math.random().toString(36).slice(2, 8), true);
+  }
 };
 
 window.joinDaifugoPassphrase = function () {
@@ -9796,6 +9909,12 @@ window.copyCurrentDaifugoRoomUrl = function () {
    大富豪 オンラインルーム待機＆CPU補充
 ====================== */
 let daifugoCurrentRoomRef = null;
+let daifugoOnlineRawPlayers = [];   // ルーム内の元の並び（書き戻し用）
+let daifugoOnlineHostUid = null;
+let daifugoOnlineCpuDriverUid = null; // CPUの手番を進める担当（先頭の人間）
+let daifugoOnlineCpuKey = "";
+let daifugoOnlineLastStamp = 0;
+let daifugoOnlineCpuTimer = null;
 
 function renderDaifugoWaitingLobby(data, roomRef) {
   daifugoCurrentRoomRef = roomRef;
@@ -9832,56 +9951,55 @@ function renderDaifugoWaitingLobby(data, roomRef) {
     }
   }
 
-  // 4人集まったら自動開始
+  // 4人集まったら自動開始（配るのはホストの端末だけ＝全員が同じ手札を見る）
   if (pCount >= 4) {
-    waitingArea.style.display = "none";
-    boardArea.style.display = "block";
-    if (!daifugoState || daifugoState.status !== "playing") {
-      initDaifugoGame(data.players);
+    const isHost = !data.hostUid || data.hostUid === (uid || "guest");
+    if (isHost) {
+      dealDaifugoRoom(roomRef, data, false);
+    } else {
+      document.getElementById("daifugoWaitingCount").textContent = "4人そろいました。ホストの開始を待っています…";
     }
   }
 }
 
-window.startDaifugoWithCPUFill = async function () {
-  if (!daifugoCurrentRoomRef) return;
-  const snap = await getDoc(daifugoCurrentRoomRef);
-  if (!snap.exists()) return;
-  const data = snap.data();
-  const currentPlayers = data.players || [];
-  const needed = 4 - currentPlayers.length;
-
-  const filledPlayers = [...currentPlayers];
-  for (let i = 1; i <= needed; i++) {
-    filledPlayers.push({
-      id: `cpu_${i}`,
-      name: `CPU${i}`,
-      isHuman: false
-    });
+// ルーム全員分の手札を配って「対戦中」にする（ホストだけが実行）
+async function dealDaifugoRoom(roomRef, data, fillWithCpu) {
+  if (!roomRef) return;
+  const base = Array.isArray(data && data.players) ? data.players.filter(p => p && p.id) : [];
+  const humans = base.filter(p => p.isHuman !== false);
+  if (!humans.length) return;
+  const filled = humans.map(p => ({ id: p.id, name: p.name || "プレイヤー", isHuman: true }));
+  if (fillWithCpu || filled.length < 4) {
+    let n = 1;
+    while (filled.length < 4) {
+      filled.push({ id: `cpu_${n}`, name: `CPU${n}`, isHuman: false });
+      n++;
+    }
   }
 
   const deck = shuffleSolDeck(createDaifugoDeck(daifugoRules));
   const hands = {};
-  for (let i = 0; i < 4; i++) hands[filledPlayers[i].id] = [];
-  let pIdx = 0;
+  filled.forEach(p => { hands[p.id] = []; });
+  let k = 0;
   while (deck.length > 0) {
-    hands[filledPlayers[pIdx % 4].id].push(deck.pop());
-    pIdx++;
+    hands[filled[k % filled.length].id].push(deck.pop());
+    k++;
   }
-  for (let i = 0; i < 4; i++) {
-    hands[filledPlayers[i].id] = sortDaifugoHand(hands[filledPlayers[i].id], false);
-  }
+  filled.forEach(p => { hands[p.id] = sortDaifugoHand(hands[p.id], false); });
 
   let starter = 0;
-  for (let i = 0; i < 4; i++) {
-    if (hands[filledPlayers[i].id].some(c => c.suit === "diamond" && c.num === 3)) {
+  for (let i = 0; i < filled.length; i++) {
+    if (hands[filled[i].id].some(c => c.suit === "diamond" && c.num === 3)) {
       starter = i;
       break;
     }
   }
 
-  await updateDoc(daifugoCurrentRoomRef, {
+  daifugoOnlineLastStamp = Date.now();
+  await updateDoc(roomRef, {
     status: "playing",
-    players: filledPlayers.map(p => ({
+    game: "daifugo",
+    players: filled.map(p => ({
       id: p.id,
       name: p.name,
       isHuman: p.isHuman,
@@ -9896,9 +10014,22 @@ window.startDaifugoWithCPUFill = async function () {
     isRevolution: false,
     is11Back: false,
     lockedSuit: null,
-    lastAction: `${filledPlayers[starter].name} の親からスタート！`,
-    updatedAt: Date.now()
+    lastAction: `${filled[starter].name} の親からスタート！`,
+    rules: daifugoRules,
+    updatedAt: daifugoOnlineLastStamp
   });
+}
+
+window.startDaifugoWithCPUFill = async function () {
+  if (!daifugoCurrentRoomRef) return;
+  const snap = await getDoc(daifugoCurrentRoomRef);
+  if (!snap.exists()) return;
+  const data = snap.data();
+  if (data.hostUid && data.hostUid !== (uid || "guest")) {
+    showModernAlert("対戦を始められるのは部屋を作った人だけです。ホストの開始を待ってね。", "待機中");
+    return;
+  }
+  await dealDaifugoRoom(daifugoCurrentRoomRef, data, true);
 
   const waitingArea = document.getElementById("daifugoWaitingArea");
   const boardArea = document.getElementById("daifugoBoardArea");
@@ -9907,7 +10038,7 @@ window.startDaifugoWithCPUFill = async function () {
 };
 
 // joinDaifugoOnlineRoom の再実装 (待機ルーム連携)
-async function joinDaifugoOnlineRoom(roomId) {
+async function joinDaifugoOnlineRoom(roomId, isPublic = false) {
   if (!uid) {
     showModernAlert("ルームに参加するにはログインしてください", "未ログイン");
     return;
@@ -9927,28 +10058,64 @@ async function joinDaifugoOnlineRoom(roomId) {
   }
 
   const roomRef = doc(db, "sheet_sessions", roomId);
-  const snap = await getDoc(roomRef);
+  let snap;
+  try {
+    snap = await getDoc(roomRef);
+  } catch (e) {
+    showModernAlert("この部屋は対戦中か、参加者以外は見られません。別の合言葉でどうぞ。", "入室できません");
+    document.getElementById("daifugoGameArea").style.display = "none";
+    document.getElementById("daifugoLobby").style.display = "block";
+    currentDaifugoMode = "cpu";
+    currentDaifugoRoomId = null;
+    return;
+  }
 
   if (!snap.exists()) {
+    daifugoOnlineHostUid = uid;
     await setDoc(roomRef, {
       game: "daifugo",
       status: "waiting",
+      isPublic: !!isPublic,
       hostUid: uid,
+      memberUids: [uid],
       players: [{ id: uid, name: myName, isHuman: true }],
       rules: daifugoRules,
       updatedAt: Date.now()
     });
   } else {
     const data = snap.data();
-    if (data.status === "waiting") {
-      const alreadyIn = (data.players || []).some(p => p.id === uid);
-      if (!alreadyIn && (data.players || []).length < 4) {
-        const newPlayers = [...data.players, { id: uid, name: myName, isHuman: true }];
-        await updateDoc(roomRef, {
-          players: newPlayers,
-          updatedAt: Date.now()
-        });
-      }
+    daifugoOnlineHostUid = data.hostUid || null;
+    const alreadyIn = (data.players || []).some(p => p.id === uid);
+    if (data.status === "playing" && !alreadyIn) {
+      // 2026-12-12: 始まった対戦に後から入ると手札が無く、盤面も共有されないので断る。
+      showModernAlert("この部屋は対戦中です。終わるまで入れません。", "入室できません");
+      document.getElementById("daifugoGameArea").style.display = "none";
+      document.getElementById("daifugoLobby").style.display = "block";
+      currentDaifugoMode = "cpu";
+      currentDaifugoRoomId = null;
+      return;
+    }
+    if (!alreadyIn && (data.players || []).length >= 4) {
+      showModernAlert("この部屋は満員です（4人）。別の合言葉か新しい部屋でどうぞ。", "満員");
+      document.getElementById("daifugoGameArea").style.display = "none";
+      document.getElementById("daifugoLobby").style.display = "block";
+      currentDaifugoMode = "cpu";
+      currentDaifugoRoomId = null;
+      return;
+    }
+    if (!alreadyIn) {
+      const newPlayers = [...(data.players || []), { id: uid, name: myName, isHuman: true }];
+      const members = Array.from(new Set([...(data.memberUids || []), ...newPlayers.filter(p => p.isHuman !== false).map(p => p.id)]));
+      await updateDoc(roomRef, {
+        game: "daifugo",
+        players: newPlayers,
+        memberUids: members,
+        updatedAt: Date.now()
+      });
+    } else if (!Array.isArray(data.memberUids) || !data.memberUids.includes(uid)) {
+      // 旧形式の部屋（memberUids 無し）を今の形式へ移行
+      const members = Array.from(new Set([...(data.memberUids || []), ...(data.players || []).filter(p => p.isHuman !== false).map(p => p.id)]));
+      await updateDoc(roomRef, { memberUids: members, updatedAt: Date.now() }).catch(() => {});
     }
   }
 
@@ -9962,7 +10129,7 @@ async function joinDaifugoOnlineRoom(roomId) {
     const data = snapshot.data();
     if (data.status === "waiting") {
       renderDaifugoWaitingLobby(data, roomRef);
-    } else if (data.status === "playing") {
+    } else if (data.status === "playing" || data.status === "finished") {
       const waitingArea = document.getElementById("daifugoWaitingArea");
       const boardArea = document.getElementById("daifugoBoardArea");
       if (waitingArea) waitingArea.style.display = "none";
@@ -9970,7 +10137,151 @@ async function joinDaifugoOnlineRoom(roomId) {
 
       syncOnlineDaifugoState(data, roomRef);
     }
+  }, (err) => {
+    console.warn("daifugo room listen error:", err && err.code);
+    if (err && err.code === "permission-denied") {
+      showModernAlert("この部屋を見る権限がありません（参加者だけが見られます）。", "入室できません");
+      document.getElementById("daifugoGameArea").style.display = "none";
+      document.getElementById("daifugoLobby").style.display = "block";
+    }
   });
+}
+
+// ルームの状態（全員分の手札・場・順番）をこの端末の画面へ反映する。
+//   自分が必ず players[0] に来るよう並べ直し、既存のソロ用エンジンをそのまま使う。
+function isDaifugoOnlineSeat() {
+  const myId = uid || "guest";
+  const raw = daifugoOnlineRawPlayers || [];
+  if (!raw.length) return true;
+  return raw.some(p => p.id === myId && p.isHuman !== false);
+}
+
+function syncOnlineDaifugoState(data, roomRef) {
+  if (!data) return;
+  daifugoCurrentRoomRef = roomRef;
+  daifugoOnlineRawPlayers = Array.isArray(data.players) ? data.players : [];
+  daifugoOnlineHostUid = data.hostUid || null;
+
+  const myId = uid || "guest";
+  let myIdx = daifugoOnlineRawPlayers.findIndex(p => p.id === myId);
+  const spectator = myIdx < 0;
+  if (spectator) myIdx = 0;
+
+  const order = [myIdx].concat(daifugoOnlineRawPlayers.map((_, i) => i).filter(i => i !== myIdx));
+  const hands = data.hands || {};
+
+  const players = order.map((srcIdx) => {
+    const p = daifugoOnlineRawPlayers[srcIdx] || {};
+    const hand = Array.isArray(hands[p.id]) ? hands[p.id].map(c => ({ ...c })) : [];
+    return {
+      id: p.id,
+      name: p.name || "プレイヤー",
+      isHuman: p.isHuman !== false,
+      hand: hand,
+      rank: p.rank || "平民",
+      finishedRank: p.finishedRank || 0
+    };
+  });
+
+  const turnOriginal = Number.isInteger(data.turnIndex) ? data.turnIndex : 0;
+  const turnVisible = Math.max(0, order.indexOf(turnOriginal));
+
+  const prevTurn = daifugoState.turnIndex;
+  const prevMe = daifugoState.players[0] && daifugoState.players[0].id;
+
+  daifugoState = {
+    status: data.status === "finished" ? "finished" : "playing",
+    players: players,
+    turnIndex: turnVisible,
+    table: data.table ? JSON.parse(JSON.stringify(data.table)) : null,
+    passCount: data.passCount || 0,
+    isRevolution: !!data.isRevolution,
+    is11Back: !!data.is11Back,
+    lockedSuit: data.lockedSuit || null,
+    selectedIndices: (prevTurn === turnVisible && prevMe === players[0].id) ? daifugoState.selectedIndices : [],
+    lastAction: data.lastAction || ""
+  };
+
+  // CPUの手番を進めるのは「人間の先頭1人」だけ（全員が同時に動かすと二重に進む）
+  const firstHuman = daifugoOnlineRawPlayers.find(p => p.isHuman !== false);
+  daifugoOnlineCpuDriverUid = firstHuman ? firstHuman.id : null;
+
+  if (daifugoState.status === "finished") {
+    const btn = document.getElementById("daifugoRestartBtn");
+    if (btn) btn.style.display = "block";
+  }
+
+  renderDaifugoUI();
+  maybeRunOnlineDaifugoCpuTurn();
+}
+
+// 画面（自分が0番の並び）をルームの元の並びに戻して書き込む
+async function pushDaifugoOnlineState(extra) {
+  if (!daifugoCurrentRoomRef) return;
+  const rawPlayers = daifugoOnlineRawPlayers.length ? daifugoOnlineRawPlayers : daifugoState.players;
+  const byId = {};
+  daifugoState.players.forEach(p => { byId[p.id] = p; });
+
+  const playersOut = rawPlayers.map(p => {
+    const cur = byId[p.id] || {};
+    return {
+      id: p.id,
+      name: p.name || cur.name || "プレイヤー",
+      isHuman: p.isHuman !== false,
+      cardCount: (cur.hand || []).length,
+      rank: cur.rank || p.rank || "平民",
+      finishedRank: cur.finishedRank || p.finishedRank || 0
+    };
+  });
+
+  const handsOut = {};
+  daifugoState.players.forEach(p => { handsOut[p.id] = p.hand; });
+
+  const turnPlayer = daifugoState.players[daifugoState.turnIndex];
+  const turnOriginal = rawPlayers.findIndex(p => p.id === (turnPlayer && turnPlayer.id));
+
+  const stamp = Date.now();
+  daifugoOnlineLastStamp = stamp;
+  const payload = Object.assign({
+    status: daifugoState.status === "finished" ? "finished" : "playing",
+    players: playersOut,
+    hands: handsOut,
+    turnIndex: turnOriginal >= 0 ? turnOriginal : 0,
+    table: daifugoState.table,
+    passCount: daifugoState.passCount,
+    isRevolution: daifugoState.isRevolution,
+    is11Back: daifugoState.is11Back,
+    lockedSuit: daifugoState.lockedSuit,
+    lastAction: daifugoState.lastAction || "",
+    updatedAt: stamp
+  }, extra || {});
+
+  try {
+    await updateDoc(daifugoCurrentRoomRef, payload);
+  } catch (e) {
+    console.warn("daifugo online sync error:", e && e.code);
+  }
+}
+
+function maybeRunOnlineDaifugoCpuTurn() {
+  if (currentDaifugoMode !== "online" || !daifugoCurrentRoomRef) return;
+  if (daifugoState.status !== "playing") return;
+  const cur = daifugoState.players[daifugoState.turnIndex];
+  if (!cur || cur.isHuman) return;
+  if (daifugoOnlineCpuDriverUid !== (uid || "guest")) return;
+
+  const key = [daifugoState.turnIndex, cur.id, cur.hand.length, daifugoState.table ? daifugoState.table.strength : "-", daifugoState.passCount].join(":");
+  if (daifugoOnlineCpuKey === key) return;
+  daifugoOnlineCpuKey = key;
+
+  if (daifugoOnlineCpuTimer) clearTimeout(daifugoOnlineCpuTimer);
+  daifugoOnlineCpuTimer = setTimeout(() => {
+    daifugoOnlineCpuTimer = null;
+    if (currentDaifugoMode !== "online" || daifugoState.status !== "playing") return;
+    const now = daifugoState.players[daifugoState.turnIndex];
+    if (!now || now.isHuman) return;
+    pickAndExecuteCPUMove(daifugoState.turnIndex);
+  }, 700);
 }
 
 
