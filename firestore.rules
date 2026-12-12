@@ -80,8 +80,21 @@ service cloud.firestore {
       return d.keys().hasAny(['memberUids']) && me() in d.memberUids;
     }
     // 対戦中でも参加者なら読める。待機中の部屋は相手探しのためログインしていれば読める。
-    function canReadRoom(d) {
-      return signedIn() && (d.status == 'waiting' || isMember(d));
+    // まだ存在しない部屋は「これから作る人」が getDoc で確認するので読める必要がある
+    //   （存在しないドキュメントは resource が null になり、素直に書くと permission-denied になる）。
+    function canReadSheet(roomId) {
+      return signedIn() && (
+        !exists(/databases/$(database)/documents/sheet_sessions/$(roomId))
+        || resource.data.status == 'waiting'
+        || isMember(resource.data)
+      );
+    }
+    function canReadShogi(roomId) {
+      return signedIn() && (
+        !exists(/databases/$(database)/documents/shogi_rooms/$(roomId))
+        || resource.data.status == 'waiting'
+        || isMember(resource.data)
+      );
     }
     // 参加（2人目以降）: 待機中の部屋に「自分を memberUids へ足す」更新だけ許可
     function canJoinRoom(d, maxMembers) {
@@ -103,7 +116,7 @@ service cloud.firestore {
 
     // オセロ・UNO・大富豪などの部屋（最大4人）
     match /sheet_sessions/{roomId} {
-      allow read: if canReadRoom(resource.data);
+      allow read: if canReadSheet(roomId);
       allow create: if createsOwnRoom();
       allow update: if signedIn() && (
         isMember(resource.data)
@@ -114,7 +127,7 @@ service cloud.firestore {
 
     // 将棋の部屋（2人まで。3人目はルール側でも拒否）
     match /shogi_rooms/{roomId} {
-      allow read: if canReadRoom(resource.data);
+      allow read: if canReadShogi(roomId);
       allow create: if createsOwnRoom();
       allow update: if signedIn() && (
         isMember(resource.data)
